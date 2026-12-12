@@ -1,0 +1,242 @@
+const Conversation = require('../models/Conversation');
+const Message = require('../models/Message');
+const User = require('../models/User');
+const { uploadMediaFile } = require('../config/cloudinary');
+const { emitToUser } = require('../config/socket');
+const { createAndEmitNotification } = require('./notificationHelper');
+
+async function getConversations(req, res, next) {
+  try {
+    const conversations = await Conversation.find({
+      participants: req.user._id,
+    })
+      .populate('participants', 'fullName username avatar isVerified lastSeen')
+      .populate({
+        path: 'lastMessage',
+        populate: { path: 'sender', select: 'fullName username avatar' },
+      })
+      .sort({ updatedAt: -1 });
+
+    return res.json({ conversations });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getOrCreateConversation(req, res, next) {
+  try {
+    const { recipientId } = req.body;
+    if (!recipientId) {
+      return res.status(400).json({ message: 'Recipient ID is required.' });
+    }
+    if (recipientId === req.user._id.toString()) {
+      return res.status(400).json({ message: 'Cannot start a conversation with yourself.' });
+    }
+
+    const recipient = await User.findById(recipientId).select('_id');
+    if (!recipient) {
+      return res.status(404).json({ message: 'Recipient user not found.' });
+    }
+
+    let conversation = await Conversation.findOne({
+      participants: { $all: [req.user._id, recipientId], $size: 2 },
+    })
+      .populate('participants', 'fullName username avatar isVerified lastSeen')
+      .populate({
+        path: 'lastMessage',
+        populate: { path: 'sender', select: 'fullName username avatar' },
+      });
+
+    if (!conversation) {
+      conversation = await Conversation.create({
+        participants: [req.user._id, recipientId],
+        unreadCounts: {
+          [req.user._id.toString()]: 0,
+          [recipientId.toString()]: 0,
+        },
+      });
+      conversation = await Conversation.findById(conversation._id)
+        .populate('participants', 'fullName username avatar isVerified lastSeen');
+    }
+
+    return res.json({ conversation });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMessages(req, res, next) {
+  try {
+    const { conversationId } = req.params;
+    const conversation = await Conversation.findById(conversationId);
+
+    if (!conversation) {
+      return res.status(404).json({ message: 'Conversation not found.' });
+    }
+
+    const isParticipant = conversation.participants.some(
+      (id) => id.toString() === req.user._id.toString()
+    );
+    if (!isParticipant) {
+      return res.status(403).json({ message: 'Access denied to this conversation.' });
+    }
+
+    const messages = await Message.find({ conversationId })
+      .populate('sender', 'fullName username avatar')
+      .sort({ createdAt: 1 });
+
+    // Mark incoming messages as read
+    await Message.updateMany(
+      {
+        conversationId,
+        recipient: req.user._id,
+        readBy: { $ne: req.user._id },
+      },
+      { $addToSet: { readBy: req.user._id } }
+    );
+
+    conversation.unreadCounts.set(req.user._id.toString(), 0);
+    await conversation.save();
+
+    return res.json({ messages });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function sendMessage(req, res, next) {
+  try {
+    const { recipientId, conversationId, text = '' } = req.body;
+    const file = req.file;
+
+    if (!text.trim() && !file) {
+      return res.status(400).json({ message: 'Message text or media is required.' });
+    }
+
+    let conversation = null;
+    let targetRecipientId = recipientId;
+
+    if (conversationId) {
+      conversation = await Conversation.findById(conversationId);
+      if (!conversation) {
+        return res.status(404).json({ message: 'Conversation not found.' });
+      }
+      const isMember = conversation.participants.some(
+        (id) => id.toString() === req.user._id.toString()
+      );
+      if (!isMember) {
+        return res.status(403).json({ message: 'Not a participant in this conversation.' });
+      }
+      targetRecipientId = conversation.participants
+        .find((id) => id.toString() !== req.user._id.toString())
+        ?.toString();
+    } else if (targetRecipientId) {
+      if (targetRecipientId === req.user._id.toString()) {
+        return res.status(400).json({ message: 'Cannot send a message to yourself.' });
+      }
+      conversation = await Conversation.findOne({
+        participants: { $all: [req.user._id, targetRecipientId], $size: 2 },
+      });
+      if (!conversation) {
+        conversation = await Conversation.create({
+          participants: [req.user._id, targetRecipientId],
+          unreadCounts: {
+            [req.user._id.toString()]: 0,
+            [targetRecipientId.toString()]: 0,
+          },
+        });
+      }
+    } else {
+      return res.status(400).json({ message: 'Conversation or recipient is required.' });
+    }
+
+    let media = { url: '', type: '' };
+    if (file) {
+      const uploaded = await uploadMediaFile(file, 'socialconnect/messages');
+      media = { url: uploaded.url, type: uploaded.type };
+    }
+
+    const message = await Message.create({
+      conversationId: conversation._id,
+      sender: req.user._id,
+      recipient: targetRecipientId,
+      text: text.trim(),
+      media,
+      readBy: [req.user._id],
+    });
+
+    const prevUnread = conversation.unreadCounts.get(targetRecipientId.toString()) || 0;
+    conversation.lastMessage = message._id;
+    conversation.unreadCounts.set(targetRecipientId.toString(), prevUnread + 1);
+    conversation.unreadCounts.set(req.user._id.toString(), 0);
+    await conversation.save();
+
+    const populatedMessage = await Message.findById(message._id).populate(
+      'sender',
+      'fullName username avatar'
+    );
+
+    const populatedConversation = await Conversation.findById(conversation._id)
+      .populate('participants', 'fullName username avatar isVerified lastSeen')
+      .populate({
+        path: 'lastMessage',
+        populate: { path: 'sender', select: 'fullName username avatar' },
+      });
+
+    emitToUser(targetRecipientId, 'message:new', {
+      message: populatedMessage,
+      conversation: populatedConversation,
+    });
+    emitToUser(req.user._id, 'conversation:updated', {
+      conversation: populatedConversation,
+    });
+
+    await createAndEmitNotification({
+      recipient: targetRecipientId,
+      sender: req.user._id,
+      type: 'message',
+      message: `${req.user.fullName} sent you a message`,
+    });
+
+    return res.status(201).json({
+      message: populatedMessage,
+      conversation: populatedConversation,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function markConversationRead(req, res, next) {
+  try {
+    const { conversationId } = req.params;
+    const conversation = await Conversation.findById(conversationId);
+    if (!conversation) {
+      return res.status(404).json({ message: 'Conversation not found.' });
+    }
+
+    await Message.updateMany(
+      {
+        conversationId,
+        recipient: req.user._id,
+        readBy: { $ne: req.user._id },
+      },
+      { $addToSet: { readBy: req.user._id } }
+    );
+
+    conversation.unreadCounts.set(req.user._id.toString(), 0);
+    await conversation.save();
+
+    return res.json({ message: 'Conversation marked as read.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  getConversations,
+  getOrCreateConversation,
+  getMessages,
+  sendMessage,
+  markConversationRead,
+};

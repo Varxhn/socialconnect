@@ -1,0 +1,78 @@
+const fs = require('fs');
+const path = require('path');
+const { v2: cloudinary } = require('cloudinary');
+
+function isCloudinaryConfigured() {
+  return Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET
+  );
+}
+
+if (isCloudinaryConfigured()) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+  });
+}
+
+function getMediaType(mimetype = '') {
+  return mimetype.startsWith('video/') ? 'video' : 'image';
+}
+
+async function uploadMediaFile(file, folder = 'socialconnect') {
+  if (!file) return null;
+
+  const mediaType = getMediaType(file.mimetype);
+
+  if (isCloudinaryConfigured()) {
+    const result = await cloudinary.uploader.upload(file.path, {
+      folder,
+      resource_type: 'auto',
+    });
+    if (file.path && fs.existsSync(file.path)) {
+      fs.unlinkSync(file.path);
+    }
+    return {
+      url: result.secure_url,
+      publicId: result.public_id,
+      type: result.resource_type === 'video' ? 'video' : mediaType,
+    };
+  }
+
+  const filename = path.basename(file.path);
+  return {
+    url: `/uploads/${filename}`,
+    publicId: filename,
+    type: mediaType,
+  };
+}
+
+async function deleteMediaAsset(publicId, type = 'image') {
+  if (!publicId) return;
+  if (isCloudinaryConfigured()) {
+    try {
+      await cloudinary.uploader.destroy(publicId, {
+        resource_type: type === 'video' ? 'video' : 'image',
+      });
+    } catch (err) {
+      console.warn('Cloudinary asset deletion failed:', err.message);
+    }
+    return;
+  }
+
+  const safeName = path.basename(publicId);
+  const localPath = path.join(__dirname, '..', 'uploads', safeName);
+  if (fs.existsSync(localPath)) {
+    fs.unlink(localPath, () => {});
+  }
+}
+
+module.exports = {
+  cloudinary,
+  isCloudinaryConfigured,
+  uploadMediaFile,
+  deleteMediaAsset,
+};

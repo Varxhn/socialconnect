@@ -1,0 +1,192 @@
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+function signToken(userId) {
+  return jwt.sign(
+    { id: userId },
+    process.env.JWT_SECRET || 'socialconnect_dev_secret',
+    { expiresIn: process.env.JWT_EXPIRE || '7d' }
+  );
+}
+
+async function register(req, res, next) {
+  try {
+    const { fullName, username, email, password, confirmPassword } = req.body;
+
+    if (!fullName || !username || !email || !password) {
+      return res.status(400).json({ message: 'All fields are required.' });
+    }
+
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ message: 'Passwords do not match.' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedUsername = username.trim().toLowerCase();
+
+    const existing = await User.findOne({
+      $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
+    });
+
+    if (existing) {
+      const conflictField = existing.email === normalizedEmail ? 'email' : 'username';
+      return res.status(409).json({
+        message: `That ${conflictField} is already registered.`,
+      });
+    }
+
+    const user = await User.create({
+      fullName: fullName.trim(),
+      username: normalizedUsername,
+      email: normalizedEmail,
+      password,
+    });
+
+    const token = signToken(user._id);
+    return res.status(201).json({
+      token,
+      user: user.toSafeObject(),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const { identifier, email, password } = req.body;
+    const loginKey = (identifier || email || '').trim().toLowerCase();
+
+    if (!loginKey || !password) {
+      return res.status(400).json({ message: 'Email/username and password are required.' });
+    }
+
+    const user = await User.findOne({
+      $or: [{ email: loginKey }, { username: loginKey }],
+    }).select('+password');
+
+    if (!user || !(await user.comparePassword(password))) {
+      return res.status(401).json({ message: 'Invalid credentials.' });
+    }
+
+    user.lastSeen = new Date();
+    await user.save({ validateBeforeSave: false });
+
+    const token = signToken(user._id);
+    return res.json({
+      token,
+      user: user.toSafeObject(),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMe(req, res, next) {
+  try {
+    const user = await User.findById(req.user._id)
+      .select('-password')
+      .populate('followers', 'fullName username avatar isVerified')
+      .populate('following', 'fullName username avatar isVerified');
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    return res.json({ user });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function logout(_req, res) {
+  return res.json({ message: 'Logged out successfully.' });
+}
+
+async function forgotPassword(req, res, next) {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ message: 'Please enter your email address.' });
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with that email address.' });
+    }
+
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    user.resetPasswordToken = hashedToken;
+    user.resetPasswordExpire = new Date(Date.now() + 15 * 60 * 1000);
+    await user.save({ validateBeforeSave: false });
+
+    const responsePayload = {
+      message: 'Password reset token generated. It expires in 15 minutes.',
+    };
+
+    if (process.env.NODE_ENV !== 'production') {
+      responsePayload.resetToken = rawToken;
+    }
+
+    return res.json(responsePayload);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const { token, password, confirmPassword } = req.body;
+    if (!token || !password) {
+      return res.status(400).json({ message: 'Reset token and new password are required.' });
+    }
+
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      return res.status(400).json({ message: 'Passwords do not match.' });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    }
+
+    const hashedToken = crypto.createHash('sha256').update(token.trim()).digest('hex');
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpire: { $gt: new Date() },
+    }).select('+password');
+
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired reset token.' });
+    }
+
+    user.password = password;
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpire = undefined;
+    await user.save();
+
+    const authToken = signToken(user._id);
+    return res.json({
+      message: 'Password reset successful.',
+      token: authToken,
+      user: user.toSafeObject(),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  register,
+  login,
+  getMe,
+  logout,
+  forgotPassword,
+  resetPassword,
+};

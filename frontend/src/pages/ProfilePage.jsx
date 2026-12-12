@@ -1,0 +1,677 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  MapPin,
+  Link as LinkIcon,
+  Calendar,
+  Edit3,
+  MessageCircle,
+  UserPlus,
+  UserCheck,
+  BadgeCheck,
+  Bookmark,
+  Grid,
+  List,
+  X,
+  Camera,
+} from 'lucide-react';
+import api, { resolveMediaUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import Avatar from '../components/Avatar';
+import PostCard from '../components/PostCard';
+import PostModal from '../components/PostModal';
+import SkeletonPost from '../components/SkeletonPost';
+
+export default function ProfilePage() {
+  const { username } = useParams();
+  const { user: currentUser, refreshUser, setUser } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  const [profile, setProfile] = useState(null);
+  const [posts, setPosts] = useState([]);
+  const [savedPosts, setSavedPosts] = useState([]);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('posts');
+  const [viewLayout, setViewLayout] = useState('list');
+  const [editingPost, setEditingPost] = useState(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [connectionsModal, setConnectionsModal] = useState(null); // { title, users }
+
+  // Edit profile form state
+  const [editForm, setEditForm] = useState({
+    fullName: '',
+    username: '',
+    bio: '',
+    location: '',
+    website: '',
+  });
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const isOwnProfile =
+    currentUser && profile && currentUser._id === profile._id;
+
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    try {
+      const target = username || currentUser?.username;
+      const [profRes, postsRes] = await Promise.all([
+        api.get(`/users/${target}`),
+        api.get(`/posts/user/${target}`),
+      ]);
+      setProfile(profRes.data.user);
+      setIsFollowing(Boolean(profRes.data.isFollowing));
+      setPosts(postsRes.data.posts || []);
+
+      if (currentUser && profRes.data.user._id === currentUser._id) {
+        const savedRes = await api.get('/users/saved');
+        setSavedPosts(savedRes.data.posts || []);
+      } else {
+        setSavedPosts([]);
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+      setProfile(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [username, currentUser?._id, currentUser?.username, showToast]);
+
+  useEffect(() => {
+    loadProfile();
+    setActiveTab('posts');
+  }, [loadProfile]);
+
+  const openEditProfile = () => {
+    setEditForm({
+      fullName: profile.fullName || '',
+      username: profile.username || '',
+      bio: profile.bio || '',
+      location: profile.location || '',
+      website: profile.website || '',
+    });
+    setAvatarFile(null);
+    setCoverFile(null);
+    setEditModalOpen(true);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const formData = new FormData();
+      Object.entries(editForm).forEach(([k, v]) => formData.append(k, v));
+      if (avatarFile) formData.append('avatar', avatarFile);
+      if (coverFile) formData.append('coverImage', coverFile);
+
+      const { data } = await api.put('/users/profile', formData);
+      setProfile(data.user);
+      setUser(data.user);
+      showToast('Profile updated!', 'success');
+      setEditModalOpen(false);
+      if (data.user.username !== username) {
+        navigate(`/profile/${data.user.username}`, { replace: true });
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleToggleFollow = async () => {
+    try {
+      const { data } = await api.post(`/users/${profile._id}/follow`);
+      setIsFollowing(data.isFollowing);
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const nextFollowers = data.isFollowing
+          ? [...(prev.followers || []), currentUser]
+          : (prev.followers || []).filter((f) => f._id !== currentUser._id);
+        return { ...prev, followers: nextFollowers };
+      });
+      refreshUser();
+      showToast(
+        data.isFollowing ? `Following @${profile.username}` : `Unfollowed @${profile.username}`,
+        'info'
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleStartMessage = async () => {
+    try {
+      const { data } = await api.post('/messages/conversations', {
+        recipientId: profile._id,
+      });
+      navigate(`/messages?conversation=${data.conversation._id}`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ maxWidth: 720, margin: '0 auto' }}>
+        <div className="skeleton" style={{ height: 220, borderRadius: 20, marginBottom: 18 }} />
+        <SkeletonPost />
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="card" style={{ maxWidth: 640, margin: '0 auto', padding: 40, textAlign: 'center' }}>
+        <h2 style={{ marginTop: 0 }}>Profile not found</h2>
+        <p style={{ color: 'var(--text-secondary)' }}>
+          The user you are looking for does not exist.
+        </p>
+        <Link to="/" className="btn btn-primary">
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  const displayedPosts = activeTab === 'saved' ? savedPosts : posts;
+
+  return (
+    <div style={{ maxWidth: 740, margin: '0 auto' }}>
+      {/* Cover + Identity Card */}
+      <div className="card" style={{ overflow: 'hidden', marginBottom: 20 }}>
+        <div
+          style={{
+            height: 200,
+            background: profile.coverImage
+              ? `url(${resolveMediaUrl(profile.coverImage)}) center/cover no-repeat`
+              : 'var(--accent-gradient)',
+            position: 'relative',
+          }}
+        />
+
+        <div style={{ padding: '0 22px 22px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginTop: -46,
+              marginBottom: 14,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div
+              style={{
+                border: '4px solid var(--bg-secondary)',
+                borderRadius: '999px',
+                background: 'var(--bg-secondary)',
+              }}
+            >
+              <Avatar user={profile} size={94} />
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, paddingTop: 52 }}>
+              {isOwnProfile ? (
+                <button type="button" className="btn btn-secondary" onClick={openEditProfile}>
+                  <Edit3 size={16} />
+                  <span>Edit Profile</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={`btn ${isFollowing ? 'btn-secondary' : 'btn-primary'}`}
+                    onClick={handleToggleFollow}
+                  >
+                    {isFollowing ? <UserCheck size={16} /> : <UserPlus size={16} />}
+                    <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={handleStartMessage}>
+                    <MessageCircle size={16} />
+                    <span>Message</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800 }}>
+              {profile.fullName}
+            </h1>
+            {profile.isVerified && <BadgeCheck size={19} color="var(--accent)" />}
+            {profile.mood?.text && (
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  padding: '3px 10px',
+                  borderRadius: 999,
+                  background: 'var(--accent-soft)',
+                }}
+              >
+                {profile.mood.emoji} {profile.mood.text}
+              </span>
+            )}
+          </div>
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 2 }}>
+            @{profile.username}
+          </div>
+
+          {profile.bio && (
+            <p style={{ margin: '12px 0 0', lineHeight: 1.55, fontSize: '0.95rem' }}>
+              {profile.bio}
+            </p>
+          )}
+
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 16,
+              marginTop: 12,
+              fontSize: '0.85rem',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {profile.location && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <MapPin size={15} /> {profile.location}
+              </span>
+            )}
+            {profile.website && (
+              <a
+                href={profile.website.startsWith('http') ? profile.website : `https://${profile.website}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  color: 'var(--accent)',
+                }}
+              >
+                <LinkIcon size={15} /> {profile.website}
+              </a>
+            )}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Calendar size={15} /> Joined{' '}
+              {new Date(profile.createdAt).toLocaleDateString(undefined, {
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
+          </div>
+
+          {/* Stats */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 24,
+              marginTop: 16,
+              paddingTop: 14,
+              borderTop: '1px solid var(--border-subtle)',
+            }}
+          >
+            <div>
+              <strong>{posts.length}</strong>{' '}
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Posts</span>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setConnectionsModal({
+                  title: 'Followers',
+                  users: profile.followers || [],
+                })
+              }
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'inherit',
+                fontSize: '0.96rem',
+              }}
+            >
+              <strong>{profile.followers?.length || 0}</strong>{' '}
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Followers</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setConnectionsModal({
+                  title: 'Following',
+                  users: profile.following || [],
+                })
+              }
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'inherit',
+                fontSize: '0.96rem',
+              }}
+            >
+              <strong>{profile.following?.length || 0}</strong>{' '}
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Following</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs & View Toggle */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 16,
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'posts' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setActiveTab('posts')}
+          >
+            Posts ({posts.length})
+          </button>
+          {isOwnProfile && (
+            <button
+              type="button"
+              className={`btn btn-sm ${activeTab === 'saved' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setActiveTab('saved')}
+            >
+              <Bookmark size={14} />
+              Saved ({savedPosts.length})
+            </button>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewLayout === 'list' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setViewLayout('list')}
+            aria-label="List view"
+          >
+            <List size={15} />
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewLayout === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setViewLayout('grid')}
+            aria-label="Grid gallery view"
+          >
+            <Grid size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* Posts Display */}
+      {displayedPosts.length === 0 ? (
+        <div className="card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
+          {activeTab === 'saved' ? 'No saved posts yet.' : 'No posts published yet.'}
+        </div>
+      ) : viewLayout === 'grid' ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+            gap: 12,
+          }}
+        >
+          {displayedPosts.map((post) => (
+            <Link
+              key={post._id}
+              to={`/posts/${post._id}`}
+              className="card"
+              style={{
+                height: 220,
+                overflow: 'hidden',
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: post.media?.length ? 0 : 16,
+                background: 'var(--bg-elevated)',
+              }}
+            >
+              {post.media?.[0] ? (
+                post.media[0].type === 'video' ? (
+                  <video
+                    src={resolveMediaUrl(post.media[0].url)}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <img
+                    src={resolveMediaUrl(post.media[0].url)}
+                    alt="Post thumbnail"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                )
+              ) : (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '0.88rem',
+                    color: 'var(--text-secondary)',
+                    textAlign: 'center',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {post.caption.slice(0, 120)}
+                </p>
+              )}
+            </Link>
+          ))}
+        </div>
+      ) : (
+        displayedPosts.map((post) => (
+          <PostCard
+            key={post._id}
+            post={post}
+            onEdit={(p) => setEditingPost(p)}
+            onDeleted={(id) => setPosts((prev) => prev.filter((item) => item._id !== id))}
+            onUpdated={(updated) =>
+              setPosts((prev) =>
+                prev.map((item) => (item._id === updated._id ? updated : item))
+              )
+            }
+          />
+        ))
+      )}
+
+      {/* Edit Profile Modal */}
+      {editModalOpen && (
+        <div className="modal-backdrop" onClick={() => setEditModalOpen(false)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '16px 20px',
+                borderBottom: '1px solid var(--border-subtle)',
+              }}
+            >
+              <h3 style={{ margin: 0 }}>Edit Profile</h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setEditModalOpen(false)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                  <Camera size={15} />
+                  <span>{avatarFile ? avatarFile.name : 'Upload Avatar'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                  <Camera size={15} />
+                  <span>{coverFile ? coverFile.name : 'Upload Cover Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+              </div>
+
+              <div>
+                <label className="input-label">Full Name</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={editForm.fullName}
+                  onChange={(e) => setEditForm((p) => ({ ...p, fullName: e.target.value }))}
+                  required
+                />
+              </div>
+              <div>
+                <label className="input-label">Username</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={editForm.username}
+                  onChange={(e) => setEditForm((p) => ({ ...p, username: e.target.value }))}
+                  required
+                />
+              </div>
+              <div>
+                <label className="input-label">Bio</label>
+                <textarea
+                  rows={3}
+                  className="textarea-field"
+                  value={editForm.bio}
+                  onChange={(e) => setEditForm((p) => ({ ...p, bio: e.target.value }))}
+                  maxLength={260}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label className="input-label">Location</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={editForm.location}
+                    onChange={(e) => setEditForm((p) => ({ ...p, location: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Website</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="https://..."
+                    value={editForm.website}
+                    onChange={(e) => setEditForm((p) => ({ ...p, website: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setEditModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingProfile}>
+                  {savingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Followers / Following Modal */}
+      {connectionsModal && (
+        <div className="modal-backdrop" onClick={() => setConnectionsModal(null)}>
+          <div className="modal-panel" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '16px 20px',
+                borderBottom: '1px solid var(--border-subtle)',
+              }}
+            >
+              <h3 style={{ margin: 0 }}>{connectionsModal.title}</h3>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setConnectionsModal(null)}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {connectionsModal.users.length === 0 ? (
+                <p style={{ margin: 0, textAlign: 'center', color: 'var(--text-muted)' }}>
+                  No users to show yet.
+                </p>
+              ) : (
+                connectionsModal.users.map((person) => (
+                  <Link
+                    key={person._id}
+                    to={`/profile/${person.username}`}
+                    onClick={() => setConnectionsModal(null)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: 8,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <Avatar user={person} size={40} />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{person.fullName}</div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        @{person.username}
+                      </div>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <PostModal
+        isOpen={Boolean(editingPost)}
+        postToEdit={editingPost}
+        onClose={() => setEditingPost(null)}
+        onSaved={(updatedPost) =>
+          setPosts((prev) =>
+            prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
+          )
+        }
+      />
+    </div>
+  );
+}
