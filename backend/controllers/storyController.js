@@ -127,8 +127,11 @@ async function deleteStory(req, res, next) {
     if (story.author.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'You can only delete your own story.' });
     }
-    if (story.mediaUrl && story.mediaUrl.startsWith('/uploads/')) {
-      await deleteMediaAsset(path.basename(story.mediaUrl), story.mediaType);
+    if (story.mediaUrl && !story.mediaUrl.startsWith('/seed-assets/')) {
+      const assetId = story.mediaUrl.startsWith('/uploads/')
+        ? path.basename(story.mediaUrl)
+        : story.mediaUrl;
+      await deleteMediaAsset(assetId, story.mediaType);
     }
     await story.deleteOne();
     return res.json({ message: 'Story deleted.', id: req.params.id });

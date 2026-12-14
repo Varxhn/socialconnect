@@ -10,6 +10,10 @@ function isCloudinaryConfigured() {
   );
 }
 
+function isVercelBlobConfigured() {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+}
+
 if (isCloudinaryConfigured()) {
   cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -42,12 +46,30 @@ async function uploadMediaFile(file, folder = 'socialconnect') {
     };
   }
 
+  if (isVercelBlobConfigured()) {
+    const { put } = require('@vercel/blob');
+    const filename = path.basename(file.path);
+    const buffer = fs.readFileSync(file.path);
+    const blob = await put(`${folder}/${filename}`, buffer, {
+      access: 'public',
+      contentType: file.mimetype || undefined,
+    });
+    if (file.path && fs.existsSync(file.path)) {
+      fs.unlinkSync(file.path);
+    }
+    return {
+      url: blob.url,
+      publicId: blob.url,
+      type: mediaType,
+    };
+  }
+
   if (process.env.VERCEL === '1') {
     if (file.path && fs.existsSync(file.path)) {
       fs.unlinkSync(file.path);
     }
     const err = new Error(
-      'Cloudinary credentials (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) are required for media uploads on Vercel.'
+      'Media uploads require Vercel Blob (BLOB_READ_WRITE_TOKEN) or Cloudinary credentials.'
     );
     err.statusCode = 400;
     throw err;
@@ -63,13 +85,24 @@ async function uploadMediaFile(file, folder = 'socialconnect') {
 
 async function deleteMediaAsset(publicId, type = 'image') {
   if (!publicId) return;
-  if (isCloudinaryConfigured()) {
+
+  if (isCloudinaryConfigured() && !publicId.startsWith('http')) {
     try {
       await cloudinary.uploader.destroy(publicId, {
         resource_type: type === 'video' ? 'video' : 'image',
       });
     } catch (err) {
       console.warn('Cloudinary asset deletion failed:', err.message);
+    }
+    return;
+  }
+
+  if (isVercelBlobConfigured() && publicId.startsWith('http')) {
+    try {
+      const { del } = require('@vercel/blob');
+      await del(publicId);
+    } catch (err) {
+      console.warn('Vercel Blob deletion failed:', err.message);
     }
     return;
   }
@@ -84,6 +117,7 @@ async function deleteMediaAsset(publicId, type = 'image') {
 module.exports = {
   cloudinary,
   isCloudinaryConfigured,
+  isVercelBlobConfigured,
   uploadMediaFile,
   deleteMediaAsset,
 };

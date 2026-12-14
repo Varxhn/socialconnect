@@ -100,6 +100,6 @@ SocialConnect includes [vercel.json](vercel.json) and [api/index.js](api/index.j
 3. Add these **Environment Variables** in Vercel Project Settings:
    - `MONGO_URI`: Your MongoDB Atlas connection string (`mongodb+srv://...`)
    - `JWT_SECRET`: Strong random secret string
-   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: Required for persistent image/video uploads on serverless Vercel
+   - `BLOB_READ_WRITE_TOKEN` *(auto-injected when connecting a Vercel Blob store)* or `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: For persistent image/video uploads on serverless Vercel
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`: Optional for 6-digit Gmail password reset emails
 4. Deploy — Vercel builds `frontend/dist`, serves static assets with immutable caching, and runs the Express API via `/api/index.js`. *(Note: In single-project Vercel serverless mode without a persistent WebSocket host, chat and notifications automatically fall back to lightweight background polling; if you also host `backend/` on a WebSocket-capable Node server, set `VITE_SOCKET_URL` in Vercel.)*
