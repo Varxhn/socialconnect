@@ -148,7 +148,7 @@ async function forgotPassword(req, res, next) {
       return res.status(404).json({ message: 'No account found with that email address.' });
     }
 
-    const rawToken = crypto.randomBytes(24).toString('hex');
+    const rawToken = crypto.randomInt(100000, 1000000).toString();
     const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
 
     user.resetPasswordToken = hashedToken;
@@ -178,10 +178,10 @@ async function forgotPassword(req, res, next) {
     const responsePayload = {
       message:
         mailResult.mode === 'smtp'
-          ? `Password reset token sent to ${user.email}. Please check your inbox.`
+          ? `6-digit reset code sent to ${user.email}. Please check your inbox.`
           : mailResult.mode === 'ethereal'
-            ? `Test reset email sent for ${user.email}. Check the Ethereal preview or token below.`
-            : 'Password reset token generated. It expires in 15 minutes.',
+            ? `Test reset email sent for ${user.email}. Check the Ethereal preview or code below.`
+            : '6-digit reset code generated. It expires in 15 minutes.',
       deliveryMode: mailResult.mode,
       ...(mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {}),
     };

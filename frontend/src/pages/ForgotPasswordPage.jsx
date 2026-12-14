@@ -123,8 +123,8 @@ export default function ForgotPasswordPage() {
             </h1>
             <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               {step === 1
-                ? 'Enter your email and we will send a 15-minute reset token.'
-                : 'Check your email for the reset token and choose a new password.'}
+                ? 'Enter your email and we will send a 6-digit reset code.'
+                : 'Check your email for the 6-digit code and choose a new password.'}
             </p>
           </div>
         </div>
@@ -165,7 +165,7 @@ export default function ForgotPasswordPage() {
             </div>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               <Mail size={16} />
-              <span>{submitting ? 'Sending reset email...' : 'Send Reset Token to Email'}</span>
+              <span>{submitting ? 'Sending reset code...' : 'Send Reset Code to Email'}</span>
             </button>
           </form>
         ) : (
@@ -205,7 +205,7 @@ export default function ForgotPasswordPage() {
                 )}
                 {deliveryInfo.resetToken && (
                   <div style={{ wordBreak: 'break-all', color: 'var(--text-secondary)' }}>
-                    Dev token pre-filled: <strong>{deliveryInfo.resetToken}</strong>
+                    Dev code pre-filled: <strong>{deliveryInfo.resetToken}</strong>
                   </div>
                 )}
               </div>
@@ -213,13 +213,13 @@ export default function ForgotPasswordPage() {
 
             <div>
               <label className="input-label" htmlFor="reset-token">
-                Reset Token
+                Email Reset Code
               </label>
               <input
                 id="reset-token"
                 type="text"
                 className="input-field"
-                placeholder="Paste the token from your email"
+                placeholder="Enter the 6-digit code from your email"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
               />
