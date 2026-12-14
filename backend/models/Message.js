@@ -34,6 +34,24 @@ const messageSchema = new mongoose.Schema(
         ref: 'User',
       },
     ],
+    reactions: {
+      type: [
+        {
+          user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+          },
+          emoji: {
+            type: String,
+            required: true,
+            trim: true,
+            maxlength: 8,
+          },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

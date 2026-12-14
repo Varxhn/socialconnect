@@ -88,6 +88,28 @@ export default function MainLayout() {
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <NavLink
+            to="/notifications"
+            className="icon-btn"
+            style={{ position: 'relative' }}
+            aria-label="Notifications"
+          >
+            <Bell size={18} strokeWidth={2.15} />
+            {unreadNotifs > 0 && (
+              <span className="icon-badge-dot">{unreadNotifs > 9 ? '9+' : unreadNotifs}</span>
+            )}
+          </NavLink>
+          <NavLink
+            to="/messages"
+            className="icon-btn"
+            style={{ position: 'relative' }}
+            aria-label="Messages"
+          >
+            <MessageCircle size={18} strokeWidth={2.15} />
+            {unreadMsgs > 0 && (
+              <span className="icon-badge-dot">{unreadMsgs > 9 ? '9+' : unreadMsgs}</span>
+            )}
+          </NavLink>
           <button
             type="button"
             className="icon-btn"

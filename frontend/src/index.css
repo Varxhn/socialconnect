@@ -241,13 +241,34 @@ video {
   color: #fff;
   font-size: 0.72rem;
   font-weight: 700;
-  min-width: 20px;
-  height: 20px;
+  min-width: 21px;
+  height: 21px;
   padding: 0 6px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 8px rgba(251, 57, 88, 0.4);
+  border: 2px solid var(--bg-secondary);
+}
+
+.icon-badge-dot {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  background: var(--like-color);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 800;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--bg-secondary);
+  box-shadow: 0 2px 6px rgba(251, 57, 88, 0.45);
 }
 
 /* Cards & Buttons */
@@ -687,6 +708,100 @@ video {
   font-size: 0.9rem;
   font-weight: 500;
   animation: popIn 0.2s ease-out;
+}
+
+.emoji-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 284px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  z-index: 35;
+  animation: popIn 0.16s ease-out;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.emoji-choice-btn {
+  width: 38px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 1.25rem;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.emoji-choice-btn:hover {
+  background: var(--accent-soft);
+  transform: scale(1.14);
+}
+
+.msg-row {
+  display: flex;
+  flex-direction: column;
+  max-width: 74%;
+  position: relative;
+}
+
+.msg-bubble-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.msg-react-trigger {
+  opacity: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+
+.msg-bubble-wrap:hover .msg-react-trigger,
+.msg-react-trigger.is-open {
+  opacity: 1;
+}
+
+.msg-react-trigger:hover {
+  color: var(--accent);
+  transform: scale(1.08);
+}
+
+.msg-reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.msg-reaction-pill.is-mine {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Mobile Header & Bottom Tab Bar */

@@ -5,7 +5,6 @@ const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { uploadMediaFile } = require('../config/cloudinary');
 const { emitToUser } = require('../config/socket');
-const { createAndEmitNotification } = require('./notificationHelper');
 
 async function getConversations(req, res, next) {
   try {
@@ -227,13 +226,6 @@ async function sendMessage(req, res, next) {
       conversation: populatedConversation,
     });
 
-    await createAndEmitNotification({
-      recipient: targetRecipientId,
-      sender: req.user._id,
-      type: 'message',
-      message: `${req.user.fullName} sent you a message`,
-    });
-
     return res.status(200).json({
       message: populatedMessage,
       conversation: populatedConversation,
@@ -284,10 +276,62 @@ async function markConversationRead(req, res, next) {
   }
 }
 
+async function toggleMessageReaction(req, res, next) {
+  try {
+    const { messageId } = req.params;
+    const { emoji } = req.body || {};
+    const allowed = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '👏'];
+    if (!mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ message: 'Invalid message ID.' });
+    }
+    if (typeof emoji !== 'string' || !allowed.includes(emoji)) {
+      return res.status(400).json({ message: 'Invalid reaction emoji.' });
+    }
+
+    const msg = await Message.findById(messageId);
+    if (!msg) {
+      return res.status(404).json({ message: 'Message not found.' });
+    }
+
+    const userId = req.user._id.toString();
+    const isParticipant =
+      msg.sender.toString() === userId || msg.recipient.toString() === userId;
+    if (!isParticipant) {
+      return res.status(403).json({ message: 'Access denied to this message.' });
+    }
+
+    const idx = (msg.reactions || []).findIndex((r) => r.user.toString() === userId);
+    if (idx !== -1) {
+      if (msg.reactions[idx].emoji === emoji) {
+        msg.reactions.splice(idx, 1);
+      } else {
+        msg.reactions[idx].emoji = emoji;
+      }
+    } else {
+      msg.reactions.push({ user: req.user._id, emoji });
+    }
+
+    await msg.save();
+
+    const payload = {
+      messageId: msg._id.toString(),
+      conversationId: msg.conversationId.toString(),
+      reactions: msg.reactions,
+    };
+    emitToUser(msg.sender, 'message:reacted', payload);
+    emitToUser(msg.recipient, 'message:reacted', payload);
+
+    return res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getConversations,
   getOrCreateConversation,
   getMessages,
   sendMessage,
   markConversationRead,
+  toggleMessageReaction,
 };

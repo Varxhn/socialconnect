@@ -8,11 +8,11 @@ import {
   MessageCircle,
   UserPlus,
   Repeat2,
-  Mail,
   CheckCheck,
   RefreshCw,
+  BadgeCheck,
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveMediaUrl } from '../services/api';
 import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/Avatar';
@@ -23,15 +23,28 @@ const TYPE_META = {
   comment: { icon: MessageCircle, badgeClass: '' },
   follow: { icon: UserPlus, badgeClass: 'section-icon-badge--emerald' },
   share: { icon: Repeat2, badgeClass: 'section-icon-badge--sky' },
-  message: { icon: Mail, badgeClass: 'section-icon-badge--amber' },
 };
 
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'unread', label: 'Unread' },
-  { id: 'social', label: 'Activity' },
-  { id: 'message', label: 'Messages' },
-];
+function groupNotificationsByTime(list) {
+  const now = Date.now();
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  const oneWeekMs = 7 * oneDayMs;
+
+  const groups = [
+    { key: 'today', label: 'Today', items: [] },
+    { key: 'week', label: 'This Week', items: [] },
+    { key: 'earlier', label: 'Earlier', items: [] },
+  ];
+
+  list.forEach((item) => {
+    const age = now - new Date(item.createdAt).getTime();
+    if (age <= oneDayMs) groups[0].items.push(item);
+    else if (age <= oneWeekMs) groups[1].items.push(item);
+    else groups[2].items.push(item);
+  });
+
+  return groups.filter((g) => g.items.length > 0);
+}
 
 export default function NotificationsPage() {
   const {
@@ -45,15 +58,15 @@ export default function NotificationsPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState(liveNotifications);
+  const [notifications, setNotifications] = useState(
+    liveNotifications.filter((n) => n.type !== 'message')
+  );
   const [loading, setLoading] = useState(liveNotifications.length === 0);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
 
   useEffect(() => {
-    if (liveNotifications.length > 0) {
-      setNotifications(liveNotifications);
-    }
+    setNotifications(liveNotifications.filter((n) => n.type !== 'message'));
   }, [liveNotifications]);
 
   const loadNotifications = useCallback(
@@ -62,7 +75,7 @@ export default function NotificationsPage() {
       else setLoading(true);
       try {
         const { data } = await api.get('/notifications', { skipCache: true });
-        const list = data.notifications || [];
+        const list = (data.notifications || []).filter((n) => n.type !== 'message');
         setNotifications(list);
         setLiveNotifications?.(list);
         setUnreadNotifications?.(data.unreadCount || 0);
@@ -108,27 +121,24 @@ export default function NotificationsPage() {
       }
     }
 
-    if (notif.type === 'message') {
-      navigate('/messages');
-    } else if (notif.post?._id || notif.post) {
+    if (notif.post?._id || notif.post) {
       navigate(`/posts/${notif.post._id || notif.post}`);
     } else if (notif.sender?.username) {
       navigate(`/profile/${notif.sender.username}`);
     }
   };
 
-  const filteredNotifications = useMemo(() => {
-    if (activeFilter === 'unread') {
+  const displayedNotifications = useMemo(() => {
+    if (unreadOnly) {
       return notifications.filter((n) => !n.isRead);
     }
-    if (activeFilter === 'social') {
-      return notifications.filter((n) => n.type !== 'message');
-    }
-    if (activeFilter === 'message') {
-      return notifications.filter((n) => n.type === 'message');
-    }
     return notifications;
-  }, [notifications, activeFilter]);
+  }, [notifications, unreadOnly]);
+
+  const grouped = useMemo(
+    () => groupNotificationsByTime(displayedNotifications),
+    [displayedNotifications]
+  );
 
   return (
     <div style={{ maxWidth: 660, margin: '0 auto' }}>
@@ -152,7 +162,7 @@ export default function NotificationsPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="section-icon-badge">
+            <div className="section-icon-badge section-icon-badge--rose">
               <Bell size={19} strokeWidth={2.2} />
             </div>
             <div>
@@ -161,11 +171,16 @@ export default function NotificationsPage() {
                   Notifications
                 </h2>
                 {unreadNotifications > 0 && (
-                  <span className="count-pill">{unreadNotifications} unread</span>
+                  <span
+                    className="nav-badge"
+                    style={{ marginLeft: 0, border: 'none', padding: '0 8px' }}
+                  >
+                    {unreadNotifications} new
+                  </span>
                 )}
               </div>
               <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                Likes, comments, follows, shares, and direct messages
+                Likes, comments, shares, and new followers
               </p>
             </div>
           </div>
@@ -195,7 +210,7 @@ export default function NotificationsPage() {
                 }}
               >
                 <BellRing size={13} strokeWidth={2.2} />
-                <span>Desktop Alerts On</span>
+                <span>Alerts On</span>
               </span>
             )}
             {browserNotifPermission === 'denied' && (
@@ -213,7 +228,7 @@ export default function NotificationsPage() {
                 title="Allow notifications in your browser's site settings"
               >
                 <BellOff size={13} strokeWidth={2.2} />
-                <span>Alerts Blocked in Browser</span>
+                <span>Blocked</span>
               </span>
             )}
 
@@ -244,18 +259,36 @@ export default function NotificationsPage() {
           </div>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className={`btn btn-sm ${activeFilter === f.id ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setActiveFilter(f.id)}
-            >
-              {f.label}
-            </button>
-          ))}
+        {/* Simple All / Unread Toggle */}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${!unreadOnly ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setUnreadOnly(false)}
+          >
+            All Activity ({notifications.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${unreadOnly ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setUnreadOnly(true)}
+          >
+            <span>Unread</span>
+            {unreadNotifications > 0 && (
+              <span
+                className="nav-badge"
+                style={{
+                  marginLeft: 2,
+                  minWidth: 18,
+                  height: 18,
+                  fontSize: '0.68rem',
+                  border: 'none',
+                }}
+              >
+                {unreadNotifications}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -266,74 +299,146 @@ export default function NotificationsPage() {
               <div key={i} className="skeleton" style={{ height: 58, borderRadius: 12 }} />
             ))}
           </div>
-        ) : filteredNotifications.length === 0 ? (
+        ) : grouped.length === 0 ? (
           <div style={{ padding: 42, textAlign: 'center', color: 'var(--text-muted)' }}>
-            {activeFilter === 'unread'
+            {unreadOnly
               ? 'You are all caught up — no unread notifications.'
-              : 'No notifications yet. When people interact with your posts, message you, or follow you, updates appear here automatically.'}
+              : 'No notifications yet. When people like, comment, share, or follow you, updates appear here like Instagram.'}
           </div>
         ) : (
-          filteredNotifications.map((notif) => {
-            const meta = TYPE_META[notif.type] || TYPE_META.like;
-            const Icon = meta.icon;
-            return (
-              <button
-                key={notif._id}
-                type="button"
-                onClick={() => handleOpenNotification(notif)}
+          grouped.map((group) => (
+            <div key={group.key}>
+              <div
                 style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  padding: '14px 18px',
-                  border: 'none',
+                  padding: '10px 18px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                  color: 'var(--text-muted)',
+                  background: 'var(--bg-elevated)',
                   borderBottom: '1px solid var(--border-subtle)',
-                  background: notif.isRead ? 'transparent' : 'var(--accent-soft)',
-                  color: 'inherit',
-                  textAlign: 'left',
-                  transition: 'background-color 0.18s ease',
                 }}
               >
-                <div style={{ position: 'relative' }}>
-                  <Avatar user={notif.sender} size={42} />
-                  <span
-                    className={`section-icon-badge ${meta.badgeClass}`}
+                {group.label}
+              </div>
+
+              {group.items.map((notif) => {
+                const meta = TYPE_META[notif.type] || TYPE_META.like;
+                const Icon = meta.icon;
+                const postThumb = notif.post?.media?.[0];
+
+                return (
+                  <button
+                    key={notif._id}
+                    type="button"
+                    onClick={() => handleOpenNotification(notif)}
                     style={{
-                      position: 'absolute',
-                      right: -4,
-                      bottom: -4,
-                      width: 22,
-                      height: 22,
-                      borderRadius: '50%',
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      padding: '13px 18px',
+                      border: 'none',
+                      borderBottom: '1px solid var(--border-subtle)',
+                      background: notif.isRead ? 'transparent' : 'var(--accent-soft)',
+                      color: 'inherit',
+                      textAlign: 'left',
+                      transition: 'background-color 0.18s ease',
                     }}
                   >
-                    <Icon size={11} strokeWidth={2.4} />
-                  </span>
-                </div>
+                    <div style={{ position: 'relative', flexShrink: 0 }}>
+                      <Avatar user={notif.sender} size={44} />
+                      <span
+                        className={`section-icon-badge ${meta.badgeClass}`}
+                        style={{
+                          position: 'absolute',
+                          right: -4,
+                          bottom: -4,
+                          width: 22,
+                          height: 22,
+                          borderRadius: '50%',
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                        }}
+                      >
+                        <Icon size={11} strokeWidth={2.4} />
+                      </span>
+                    </div>
 
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', lineHeight: 1.4 }}>{notif.message}</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                    {formatTimeAgo(notif.createdAt)}
-                  </div>
-                </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: '0.91rem',
+                          lineHeight: 1.4,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span>{notif.message}</span>
+                        {notif.sender?.isVerified && (
+                          <BadgeCheck size={14} color="var(--accent)" />
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                        {formatTimeAgo(notif.createdAt)}
+                      </div>
+                    </div>
 
-                {!notif.isRead && (
-                  <span
-                    style={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: '50%',
-                      background: 'var(--accent)',
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
-              </button>
-            );
-          })
+                    {!notif.isRead && (
+                      <span
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: '50%',
+                          background: 'var(--like-color)',
+                          boxShadow: '0 0 8px rgba(251, 57, 88, 0.55)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
+
+                    {postThumb ? (
+                      postThumb.type === 'video' ? (
+                        <video
+                          src={resolveMediaUrl(postThumb.url)}
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 10,
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        />
+                      ) : (
+                        <img
+                          src={resolveMediaUrl(postThumb.url)}
+                          alt="Post preview"
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 10,
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        />
+                      )
+                    ) : notif.type === 'follow' ? (
+                      <span
+                        className="count-pill"
+                        style={{ fontSize: '0.74rem', padding: '4px 10px', flexShrink: 0 }}
+                      >
+                        Profile
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))
         )}
       </div>
     </div>

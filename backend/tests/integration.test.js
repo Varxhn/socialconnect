@@ -273,12 +273,20 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
   assert.equal(msgs.status, 200);
   assert.ok(msgs.data.messages.some((m) => m.text === 'Integration test message'));
 
+  const reactMsg = await apiReq(`/messages/${sent.data.message._id}/react`, {
+    method: 'POST',
+    token: arjunToken,
+    body: { emoji: '❤️' },
+  });
+  assert.equal(reactMsg.status, 200);
+  assert.equal(reactMsg.data.reactions.length, 1);
+  assert.equal(reactMsg.data.reactions[0].emoji, '❤️');
+
   const notifs = await apiReq('/notifications', { token: arjunToken });
   assert.equal(notifs.status, 200);
   assert.ok(notifs.data.notifications.length >= 1);
-  const messageNotifs = notifs.data.notifications.filter((n) => n.type === 'message');
-  assert.ok(messageNotifs.length >= 1);
-  assert.equal(messageNotifs.every((n) => n.isRead === true), true);
+  // DM notifications live on Messages badges, not inside the social Notifications feed
+  assert.equal(notifs.data.notifications.some((n) => n.type === 'message'), false);
 
   const readAll = await apiReq('/notifications/read-all', {
     method: 'PATCH',

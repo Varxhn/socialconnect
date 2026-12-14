@@ -7,6 +7,8 @@ import {
   MessageSquarePlus,
   X,
   MessageCircle,
+  SmilePlus,
+  BadgeCheck,
 } from 'lucide-react';
 import api, { resolveMediaUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +16,15 @@ import { useSocket } from '../context/SocketContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/Avatar';
 import { formatTimeAgo } from '../hooks/useTimeAgo';
+
+const COMPOSER_EMOJIS = [
+  '😀', '😂', '🤣', '😍', '🥰', '😘',
+  '🤩', '😎', '🥳', '😭', '🤯', '🤔',
+  '🙏', '👏', '🙌', '👍', '💯', '🔥',
+  '❤️', '💖', '✨', '🎉', '👀', '🚀',
+];
+
+const QUICK_MESSAGE_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥'];
 
 export default function MessagesPage() {
   const { user } = useAuth();
@@ -32,6 +43,8 @@ export default function MessagesPage() {
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [sending, setSending] = useState(false);
   const [typingUserId, setTypingUserId] = useState('');
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [reactingMsgId, setReactingMsgId] = useState('');
 
   // New chat modal
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -40,9 +53,25 @@ export default function MessagesPage() {
 
   const bottomRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const emojiContainerRef = useRef(null);
+  const inputRef = useRef(null);
 
   const activeConversation = conversations.find((c) => c._id === activeConvoId) || null;
   const partner = activeConversation?.participants?.find((p) => p._id !== user?._id) || null;
+  const totalUnread = conversations.reduce(
+    (sum, c) => sum + (c.unreadCounts?.[user?._id] || 0),
+    0
+  );
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (emojiContainerRef.current && !emojiContainerRef.current.contains(e.target)) {
+        setEmojiPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const loadConversations = useCallback(async () => {
     setLoadingConvos(true);
@@ -72,6 +101,7 @@ export default function MessagesPage() {
       if (!convoId || !user?._id) return;
       setLoadingMsgs(true);
       setTypingUserId('');
+      setReactingMsgId('');
       try {
         const { data } = await api.get(`/messages/${convoId}`, { skipCache: true });
         setMessages(data.messages || []);
@@ -124,12 +154,20 @@ export default function MessagesPage() {
       }
     };
 
+    const handleReacted = ({ messageId, reactions }) => {
+      setMessages((prev) =>
+        prev.map((m) => (m._id === messageId ? { ...m, reactions } : m))
+      );
+    };
+
     socket.on('message:new', handleNewMessage);
     socket.on('chat:typing', handleTyping);
+    socket.on('message:reacted', handleReacted);
 
     return () => {
       socket.off('message:new', handleNewMessage);
       socket.off('chat:typing', handleTyping);
+      socket.off('message:reacted', handleReacted);
     };
   }, [socket, activeConvoId, user?._id, syncUnreadCounts]);
 
@@ -176,10 +214,28 @@ export default function MessagesPage() {
     }, 1200);
   };
 
+  const handleInsertEmoji = (emoji) => {
+    setText((prev) => `${prev}${emoji}`);
+    inputRef.current?.focus();
+  };
+
+  const handleReactMessage = async (messageId, emoji) => {
+    setReactingMsgId('');
+    try {
+      const { data } = await api.post(`/messages/${messageId}/react`, { emoji });
+      setMessages((prev) =>
+        prev.map((m) => (m._id === messageId ? { ...m, reactions: data.reactions } : m))
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
   const handleSend = async (e) => {
     e.preventDefault();
     if (!activeConvoId || (!text.trim() && !mediaFile)) return;
     setSending(true);
+    setEmojiPickerOpen(false);
     try {
       const formData = new FormData();
       formData.append('conversationId', activeConvoId);
@@ -255,21 +311,32 @@ export default function MessagesPage() {
       >
         <div
           style={{
-            padding: '16px 16px',
+            padding: '15px 16px',
             borderBottom: '1px solid var(--border-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
           }}
         >
-          <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Messages</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="section-icon-badge" style={{ width: 32, height: 32, borderRadius: 10 }}>
+              <MessageCircle size={16} strokeWidth={2.2} />
+            </div>
+            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Messages</h2>
+            {totalUnread > 0 && (
+              <span className="nav-badge" style={{ marginLeft: 0, border: 'none' }}>
+                {totalUnread > 99 ? '99+' : totalUnread}
+              </span>
+            )}
+          </div>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="icon-btn"
             onClick={() => setNewChatOpen(true)}
             aria-label="New message"
+            title="New message"
           >
-            <MessageSquarePlus size={16} />
+            <MessageSquarePlus size={16} strokeWidth={2.2} />
           </button>
         </div>
 
@@ -314,19 +381,23 @@ export default function MessagesPage() {
                 >
                   <Avatar user={other} size={44} showOnline isOnline={isOnline} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                       <strong
                         style={{
                           fontSize: '0.92rem',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
                         }}
                       >
-                        {other?.fullName}
+                        <span>{other?.fullName}</span>
+                        {other?.isVerified && <BadgeCheck size={14} color="var(--accent)" />}
                       </strong>
                       {convo.lastMessage?.createdAt && (
-                        <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                        <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)', flexShrink: 0 }}>
                           {formatTimeAgo(convo.lastMessage.createdAt)}
                         </span>
                       )}
@@ -335,7 +406,7 @@ export default function MessagesPage() {
                       style={{
                         fontSize: '0.82rem',
                         color: unread > 0 ? 'var(--text-primary)' : 'var(--text-muted)',
-                        fontWeight: unread > 0 ? 600 : 400,
+                        fontWeight: unread > 0 ? 700 : 400,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -346,7 +417,11 @@ export default function MessagesPage() {
                         (convo.lastMessage?.media?.url ? 'Sent an attachment' : `@${other?.username}`)}
                     </div>
                   </div>
-                  {unread > 0 && <span className="nav-badge">{unread}</span>}
+                  {unread > 0 && (
+                    <span className="nav-badge" style={{ border: 'none' }}>
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  )}
                 </button>
               );
             })
@@ -367,7 +442,12 @@ export default function MessagesPage() {
             }}
           >
             <div>
-              <MessageCircle size={40} color="var(--accent)" style={{ margin: '0 auto 12px' }} />
+              <div
+                className="section-icon-badge"
+                style={{ width: 54, height: 54, borderRadius: 16, margin: '0 auto 14px' }}
+              >
+                <MessageCircle size={28} strokeWidth={2.1} />
+              </div>
               <h3 style={{ margin: '0 0 8px' }}>Your Real-Time Inbox</h3>
               <p style={{ margin: '0 0 18px', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
                 Select a conversation or start a new direct message.
@@ -400,7 +480,10 @@ export default function MessagesPage() {
                 isOnline={onlineUserIds.includes(partner._id)}
               />
               <div>
-                <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>{partner.fullName}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.96rem', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span>{partner.fullName}</span>
+                  {partner.isVerified && <BadgeCheck size={15} color="var(--accent)" />}
+                </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                   {typingUserId === partner._id
                     ? 'Typing...'
@@ -419,7 +502,7 @@ export default function MessagesPage() {
                 padding: 18,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 10,
+                gap: 12,
               }}
             >
               {loadingMsgs ? (
@@ -428,56 +511,154 @@ export default function MessagesPage() {
                 </div>
               ) : messages.length === 0 ? (
                 <div style={{ color: 'var(--text-muted)', textAlign: 'center', margin: 'auto' }}>
-                  Say hello to {partner.fullName}!
+                  Say hello to {partner.fullName}! 👋
                 </div>
               ) : (
                 messages.map((msg) => {
                   const isMine = (msg.sender?._id || msg.sender) === user?._id;
+                  const msgReactions = msg.reactions || [];
+                  const reactionMap = msgReactions.reduce((acc, r) => {
+                    acc[r.emoji] = (acc[r.emoji] || 0) + 1;
+                    return acc;
+                  }, {});
+                  const myReaction = user
+                    ? msgReactions.find((r) => (r.user?._id || r.user) === user._id)?.emoji
+                    : null;
+
                   return (
                     <div
                       key={msg._id}
-                      style={{
-                        alignSelf: isMine ? 'flex-end' : 'flex-start',
-                        maxWidth: '72%',
-                        padding: '10px 14px',
-                        borderRadius: isMine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                        background: isMine ? 'var(--accent)' : 'var(--bg-elevated)',
-                        color: isMine ? '#fff' : 'var(--text-primary)',
-                        border: isMine ? 'none' : '1px solid var(--border-subtle)',
-                      }}
+                      className="msg-row"
+                      style={{ alignSelf: isMine ? 'flex-end' : 'flex-start' }}
                     >
-                      {msg.media?.url && (
-                        <div style={{ marginBottom: msg.text ? 8 : 0 }}>
-                          {msg.media.type === 'video' ? (
-                            <video
-                              src={resolveMediaUrl(msg.media.url)}
-                              controls
-                              style={{ borderRadius: 10, maxHeight: 220 }}
-                            />
-                          ) : (
-                            <img
-                              src={resolveMediaUrl(msg.media.url)}
-                              alt="Chat attachment"
-                              style={{ borderRadius: 10, maxHeight: 240 }}
-                            />
+                      <div
+                        className="msg-bubble-wrap"
+                        style={{ flexDirection: isMine ? 'row-reverse' : 'row' }}
+                      >
+                        <div
+                          onDoubleClick={() => handleReactMessage(msg._id, '❤️')}
+                          title="Double-click to react with ❤️"
+                          style={{
+                            padding: '10px 14px',
+                            borderRadius: isMine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                            background: isMine ? 'var(--accent)' : 'var(--bg-elevated)',
+                            color: isMine ? '#fff' : 'var(--text-primary)',
+                            border: isMine ? 'none' : '1px solid var(--border-subtle)',
+                            userSelect: 'text',
+                          }}
+                        >
+                          {msg.media?.url && (
+                            <div style={{ marginBottom: msg.text ? 8 : 0 }}>
+                              {msg.media.type === 'video' ? (
+                                <video
+                                  src={resolveMediaUrl(msg.media.url)}
+                                  controls
+                                  style={{ borderRadius: 10, maxHeight: 220 }}
+                                />
+                              ) : (
+                                <img
+                                  src={resolveMediaUrl(msg.media.url)}
+                                  alt="Chat attachment"
+                                  style={{ borderRadius: 10, maxHeight: 240 }}
+                                />
+                              )}
+                            </div>
+                          )}
+                          {msg.text && (
+                            <div style={{ fontSize: '0.92rem', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
+                              {msg.text}
+                            </div>
+                          )}
+                          <div
+                            style={{
+                              fontSize: '0.7rem',
+                              opacity: 0.72,
+                              marginTop: 4,
+                              textAlign: 'right',
+                            }}
+                          >
+                            {formatTimeAgo(msg.createdAt)}
+                          </div>
+                        </div>
+
+                        <div style={{ position: 'relative' }}>
+                          <button
+                            type="button"
+                            className={`msg-react-trigger ${reactingMsgId === msg._id ? 'is-open' : ''}`}
+                            onClick={() =>
+                              setReactingMsgId((prev) => (prev === msg._id ? '' : msg._id))
+                            }
+                            aria-label="React to message"
+                            title="React"
+                          >
+                            <SmilePlus size={14} strokeWidth={2.2} />
+                          </button>
+
+                          {reactingMsgId === msg._id && (
+                            <div
+                              className="card animate-in"
+                              style={{
+                                position: 'absolute',
+                                bottom: '115%',
+                                [isMine ? 'right' : 'left']: 0,
+                                display: 'flex',
+                                gap: 3,
+                                padding: '5px 7px',
+                                borderRadius: 999,
+                                background: 'var(--bg-elevated)',
+                                border: '1px solid var(--border-strong)',
+                                zIndex: 30,
+                              }}
+                            >
+                              {QUICK_MESSAGE_REACTIONS.map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() => handleReactMessage(msg._id, emoji)}
+                                  style={{
+                                    border: 'none',
+                                    background:
+                                      myReaction === emoji ? 'var(--accent-soft)' : 'transparent',
+                                    borderRadius: '50%',
+                                    width: 28,
+                                    height: 28,
+                                    fontSize: '1rem',
+                                  }}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                            </div>
                           )}
                         </div>
-                      )}
-                      {msg.text && (
-                        <div style={{ fontSize: '0.92rem', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
-                          {msg.text}
+                      </div>
+
+                      {Object.keys(reactionMap).length > 0 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 4,
+                            marginTop: -6,
+                            paddingLeft: isMine ? 0 : 10,
+                            paddingRight: isMine ? 10 : 0,
+                            justifyContent: isMine ? 'flex-end' : 'flex-start',
+                            position: 'relative',
+                            zIndex: 2,
+                          }}
+                        >
+                          {Object.entries(reactionMap).map(([emoji, count]) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => handleReactMessage(msg._id, emoji)}
+                              className={`msg-reaction-pill ${myReaction === emoji ? 'is-mine' : ''}`}
+                            >
+                              <span>{emoji}</span>
+                              {count > 1 && <span>{count}</span>}
+                            </button>
+                          ))}
                         </div>
                       )}
-                      <div
-                        style={{
-                          fontSize: '0.7rem',
-                          opacity: 0.72,
-                          marginTop: 4,
-                          textAlign: 'right',
-                        }}
-                      >
-                        {formatTimeAgo(msg.createdAt)}
-                      </div>
                     </div>
                   );
                 })
@@ -493,11 +674,15 @@ export default function MessagesPage() {
                 borderTop: '1px solid var(--border-subtle)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 10,
+                gap: 8,
               }}
             >
-              <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                <ImagePlus size={17} />
+              <label
+                className="icon-btn"
+                style={{ cursor: 'pointer' }}
+                title="Attach photo or video"
+              >
+                <ImagePlus size={17} strokeWidth={2.15} />
                 <input
                   type="file"
                   accept="image/*,video/*"
@@ -515,6 +700,55 @@ export default function MessagesPage() {
                   }}
                 />
               </label>
+
+              <div ref={emojiContainerRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setEmojiPickerOpen((p) => !p)}
+                  aria-label="Add emoji"
+                  title="Insert emoji"
+                  style={
+                    emojiPickerOpen
+                      ? {
+                          color: 'var(--accent)',
+                          borderColor: 'var(--accent)',
+                          background: 'var(--accent-soft)',
+                        }
+                      : undefined
+                  }
+                >
+                  <SmilePlus size={17} strokeWidth={2.15} />
+                </button>
+
+                {emojiPickerOpen && (
+                  <div className="emoji-popover">
+                    <div
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        color: 'var(--text-muted)',
+                        marginBottom: 6,
+                        paddingLeft: 4,
+                      }}
+                    >
+                      Pick an emoji
+                    </div>
+                    <div className="emoji-grid">
+                      {COMPOSER_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          className="emoji-choice-btn"
+                          onClick={() => handleInsertEmoji(emoji)}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {mediaFile && (
                 <span
@@ -541,6 +775,7 @@ export default function MessagesPage() {
               )}
 
               <input
+                ref={inputRef}
                 type="text"
                 className="input-field"
                 placeholder={`Message ${partner.fullName}...`}
@@ -553,7 +788,7 @@ export default function MessagesPage() {
                 disabled={sending || (!text.trim() && !mediaFile)}
                 aria-label="Send message"
               >
-                <Send size={17} />
+                <Send size={17} strokeWidth={2.2} />
               </button>
             </form>
           </>
@@ -574,8 +809,8 @@ export default function MessagesPage() {
               }}
             >
               <h3 style={{ margin: 0 }}>New Message</h3>
-              <button type="button" className="btn-ghost" onClick={() => setNewChatOpen(false)}>
-                <X size={20} />
+              <button type="button" className="icon-btn" onClick={() => setNewChatOpen(false)}>
+                <X size={18} strokeWidth={2.2} />
               </button>
             </div>
             <div style={{ padding: 16 }}>
