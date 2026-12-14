@@ -71,7 +71,7 @@ async function register(req, res, next) {
     });
 
     const token = signToken(user._id);
-    return res.status(201).json({
+    return res.status(200).json({
       token,
       user: user.toSafeObject(),
     });

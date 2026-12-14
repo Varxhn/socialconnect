@@ -219,7 +219,7 @@ async function createPost(req, res, next) {
     });
 
     const populated = await Post.findById(post._id).populate(POST_POPULATE);
-    return res.status(201).json({ post: populated });
+    return res.status(200).json({ post: populated });
   } catch (err) {
     next(err);
   }
@@ -378,7 +378,7 @@ async function addComment(req, res, next) {
       message: `${req.user.fullName} commented: "${text.trim().slice(0, 48)}"`,
     });
 
-    return res.status(201).json({
+    return res.status(200).json({
       comment: createdComment,
       comments: populated.comments,
     });
@@ -457,7 +457,7 @@ async function sharePost(req, res, next) {
     });
 
     const populated = await Post.findById(shared._id).populate(POST_POPULATE);
-    return res.status(201).json({
+    return res.status(200).json({
       post: populated,
       shareCount: rootPost.shareCount,
     });

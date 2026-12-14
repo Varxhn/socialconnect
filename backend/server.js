@@ -21,7 +21,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
 const server = http.createServer(app);
-app.set('etag', 'strong');
+app.set('etag', false);
 
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
 const allowedOrigins = clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
@@ -70,8 +70,8 @@ app.use(
   express.static(path.join(__dirname, 'uploads'), {
     maxAge: '7d',
     immutable: true,
-    etag: true,
-    lastModified: true,
+    etag: false,
+    lastModified: false,
   })
 );
 app.use(
@@ -79,8 +79,8 @@ app.use(
   express.static(path.join(__dirname, 'seed-assets'), {
     maxAge: '30d',
     immutable: true,
-    etag: true,
-    lastModified: true,
+    etag: false,
+    lastModified: false,
   })
 );
 
@@ -105,12 +105,14 @@ if (
     express.static(path.join(frontendDist, 'assets'), {
       maxAge: '365d',
       immutable: true,
-      etag: true,
+      etag: false,
+      lastModified: false,
     })
   );
   app.use(
     express.static(frontendDist, {
-      etag: true,
+      etag: false,
+      lastModified: false,
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('index.html')) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

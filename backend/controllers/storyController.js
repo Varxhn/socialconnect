@@ -96,7 +96,7 @@ async function createStory(req, res, next) {
       'fullName username avatar isVerified mood'
     );
 
-    return res.status(201).json({ story: populated });
+    return res.status(200).json({ story: populated });
   } catch (err) {
     next(err);
   }

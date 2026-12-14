@@ -1,8 +1,21 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function no304DevPlugin() {
+  return {
+    name: 'no-304-dev',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        delete req.headers['if-none-match'];
+        delete req.headers['if-modified-since'];
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), no304DevPlugin()],
   build: {
     rollupOptions: {
       output: {

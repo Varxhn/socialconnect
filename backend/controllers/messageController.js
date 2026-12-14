@@ -218,7 +218,7 @@ async function sendMessage(req, res, next) {
       message: `${req.user.fullName} sent you a message`,
     });
 
-    return res.status(201).json({
+    return res.status(200).json({
       message: populatedMessage,
       conversation: populatedConversation,
     });

@@ -85,7 +85,7 @@ test('Registration, duplicate guard, and forgot/reset password flow', async () =
       confirmPassword: 'password123',
     },
   });
-  assert.equal(reg.status, 201);
+  assert.equal(reg.status, 200);
   assert.equal(reg.data.user.username, 'test.user');
   assert.equal(reg.data.user.password, undefined);
 
@@ -130,7 +130,7 @@ test('Post CRUD, likes, comments, share, and bookmark persistence', async () => 
     token: mayaToken,
     body: { caption: 'Testing #socialconnect integration!', visibility: 'public' },
   });
-  assert.equal(create.status, 201);
+  assert.equal(create.status, 200);
   createdPostId = create.data.post._id;
   assert.ok(create.data.post.tags.includes('socialconnect'));
 
@@ -155,7 +155,7 @@ test('Post CRUD, likes, comments, share, and bookmark persistence', async () => 
     token: arjunToken,
     body: { text: 'Great post!' },
   });
-  assert.equal(comment.status, 201);
+  assert.equal(comment.status, 200);
   assert.equal(comment.data.comments.length, 1);
   const commentId = comment.data.comment._id;
 
@@ -171,7 +171,7 @@ test('Post CRUD, likes, comments, share, and bookmark persistence', async () => 
     token: arjunToken,
     body: { caption: 'Sharing this!' },
   });
-  assert.equal(share.status, 201);
+  assert.equal(share.status, 200);
   assert.equal(share.data.shareCount, 1);
 
   const save = await apiReq(`/posts/${createdPostId}/save`, {
@@ -217,7 +217,7 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
     token: mayaToken,
     body: { conversationId, text: 'Integration test message' },
   });
-  assert.equal(sent.status, 201);
+  assert.equal(sent.status, 200);
   assert.equal(sent.data.message.text, 'Integration test message');
 
   const msgs = await apiReq(`/messages/${conversationId}`, { token: arjunToken });
@@ -246,7 +246,7 @@ test('24h Stories, Interactive Polls, Emoji Reactions, and Live Mood status', as
     token: mayaToken,
     body: { text: 'Testing 24h story creation!' },
   });
-  assert.equal(createStory.status, 201);
+  assert.equal(createStory.status, 200);
   const storyId = createStory.data.story._id;
 
   const viewStory = await apiReq(`/stories/${storyId}/view`, {
@@ -274,7 +274,7 @@ test('24h Stories, Interactive Polls, Emoji Reactions, and Live Mood status', as
       },
     },
   });
-  assert.equal(pollPost.status, 201);
+  assert.equal(pollPost.status, 200);
   const pollPostId = pollPost.data.post._id;
   const optionId = pollPost.data.post.poll.options[0]._id;
 
@@ -357,13 +357,13 @@ test('Input validation and server error resilience (no 500s on bad inputs)', asy
   assert.equal(badWebsite.status, 400);
 });
 
-test('Cache-Control and ETag headers across static assets and API routes', async () => {
+test('Cache-Control headers across static assets and API routes (no 304 responses)', async () => {
   const rootUrl = baseUrl.replace(/\/api$/, '');
 
   const assetRes = await fetch(`${rootUrl}/seed-assets/post-studio.svg`);
   assert.equal(assetRes.status, 200);
   assert.match(assetRes.headers.get('cache-control') || '', /public, max-age=2592000, immutable/i);
-  assert.ok(assetRes.headers.get('etag'));
+  assert.equal(assetRes.headers.get('etag'), null);
 
   const tagsRes = await fetch(`${baseUrl}/posts/trending/tags`);
   assert.equal(tagsRes.status, 200);
@@ -380,29 +380,5 @@ test('Cache-Control and ETag headers across static assets and API routes', async
   });
   assert.equal(postsRes.status, 200);
   assert.match(postsRes.headers.get('cache-control') || '', /private, no-cache, must-revalidate/i);
-  const etag = postsRes.headers.get('etag');
-  assert.ok(etag);
-
-  const notModifiedStatus = await new Promise((resolve, reject) => {
-    const http = require('node:http');
-    const url = new URL(`${baseUrl}/posts?mode=all`);
-    http
-      .get(
-        {
-          hostname: url.hostname,
-          port: url.port,
-          path: `${url.pathname}${url.search}`,
-          headers: {
-            Authorization: `Bearer ${mayaToken}`,
-            'If-None-Match': etag,
-          },
-        },
-        (res) => {
-          res.resume();
-          resolve(res.statusCode);
-        }
-      )
-      .on('error', reject);
-  });
-  assert.equal(notModifiedStatus, 304);
+  assert.equal(postsRes.headers.get('etag'), null);
 });
