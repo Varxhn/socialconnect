@@ -3,10 +3,13 @@ function notFound(req, res, _next) {
 }
 
 function errorHandler(err, _req, res, _next) {
-  let statusCode = err.statusCode || 500;
+  let statusCode = err.statusCode || err.status || 500;
   let message = err.message || 'Internal server error';
 
-  if (err.name === 'CastError') {
+  if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Invalid JSON payload.';
+  } else if (err.name === 'CastError') {
     statusCode = 400;
     message = 'Invalid resource identifier.';
   } else if (err.code === 11000) {
@@ -24,6 +27,8 @@ function errorHandler(err, _req, res, _next) {
   } else if (err.code === 'LIMIT_FILE_COUNT') {
     statusCode = 400;
     message = 'You can upload up to 6 media files per post.';
+  } else if (err.name === 'MulterError') {
+    statusCode = 400;
   }
 
   if (process.env.NODE_ENV !== 'test' && statusCode >= 500) {

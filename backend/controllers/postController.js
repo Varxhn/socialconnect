@@ -14,12 +14,19 @@ const POST_POPULATE = [
   },
 ];
 
+function escapeRegex(value = '') {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function extractHashtags(caption = '', explicitTags = []) {
-  const fromCaption = (caption.match(/#[a-zA-Z0-9_]+/g) || []).map((t) =>
+  const safeCaption = typeof caption === 'string' ? caption : '';
+  const fromCaption = (safeCaption.match(/#[a-zA-Z0-9_]+/g) || []).map((t) =>
     t.slice(1).toLowerCase()
   );
   const parsedExplicit = Array.isArray(explicitTags)
     ? explicitTags
+        .filter((t) => typeof t === 'string')
+        .map((t) => t.trim().replace(/^#/, '').toLowerCase())
     : typeof explicitTags === 'string' && explicitTags.trim()
       ? explicitTags.split(',').map((t) => t.trim().replace(/^#/, '').toLowerCase())
       : [];
@@ -33,22 +40,25 @@ async function getFeedPosts(req, res, next) {
     const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 30);
     const skip = (page - 1) * limit;
     const mode = req.query.mode || 'following';
-    const search = (req.query.search || '').trim();
-    const tag = (req.query.tag || '').trim().replace(/^#/, '').toLowerCase();
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const tag =
+      typeof req.query.tag === 'string'
+        ? req.query.tag.trim().replace(/^#/, '').toLowerCase()
+        : '';
 
     const query = {};
 
     if (mode === 'following' && req.user) {
       const me = await User.findById(req.user._id).select('following');
       const followingIds = me?.following || [];
-      // Show followed users + own posts; if user doesn't follow anyone yet, still show following-empty state cleanly unless mode=all
       query.author = { $in: [req.user._id, ...followingIds] };
     }
 
     if (search) {
+      const safeRegex = escapeRegex(search);
       query.$or = [
-        { caption: { $regex: search, $options: 'i' } },
-        { tags: { $regex: search, $options: 'i' } },
+        { caption: { $regex: safeRegex, $options: 'i' } },
+        { tags: { $regex: safeRegex, $options: 'i' } },
       ];
     }
 
@@ -147,30 +157,49 @@ async function getPostById(req, res, next) {
 }
 
 async function createPost(req, res, next) {
+  const fs = require('fs');
+  const cleanupFiles = () => {
+    for (const f of req.files || []) {
+      if (f?.path && fs.existsSync(f.path)) {
+        fs.unlink(f.path, () => {});
+      }
+    }
+  };
+
   try {
-    const { caption = '', tags, visibility = 'public', poll: rawPoll } = req.body;
+    const { caption = '', tags, visibility = 'public', poll: rawPoll } = req.body || {};
+    if (typeof caption !== 'string') {
+      cleanupFiles();
+      return res.status(400).json({ message: 'Invalid post caption.' });
+    }
+
     const files = req.files || [];
 
     let parsedPoll = null;
     if (rawPoll) {
+      let candidate = null;
       try {
-        const candidate = typeof rawPoll === 'string' ? JSON.parse(rawPoll) : rawPoll;
-        const cleanOptions = (candidate?.options || [])
-          .map((opt) => (typeof opt === 'string' ? opt.trim() : opt?.text?.trim()))
-          .filter(Boolean)
-          .slice(0, 4);
-        if (cleanOptions.length >= 2) {
-          parsedPoll = {
-            question: (candidate.question || '').trim(),
-            options: cleanOptions.map((text) => ({ text, votes: [] })),
-          };
-        }
+        candidate = typeof rawPoll === 'string' ? JSON.parse(rawPoll) : rawPoll;
       } catch (_) {
-        parsedPoll = null;
+        cleanupFiles();
+        return res.status(400).json({ message: 'Invalid poll format.' });
       }
+      const cleanOptions = (Array.isArray(candidate?.options) ? candidate.options : [])
+        .map((opt) => (typeof opt === 'string' ? opt.trim() : typeof opt?.text === 'string' ? opt.text.trim() : ''))
+        .filter(Boolean)
+        .slice(0, 4);
+      if (cleanOptions.length < 2) {
+        cleanupFiles();
+        return res.status(400).json({ message: 'A poll must include at least 2 options.' });
+      }
+      parsedPoll = {
+        question: typeof candidate?.question === 'string' ? candidate.question.trim().slice(0, 160) : '',
+        options: cleanOptions.map((text) => ({ text: text.slice(0, 80), votes: [] })),
+      };
     }
 
     if (!caption.trim() && files.length === 0 && !parsedPoll) {
+      cleanupFiles();
       return res.status(400).json({ message: 'Please add text, media, or a poll.' });
     }
 
@@ -207,9 +236,12 @@ async function updatePost(req, res, next) {
       return res.status(403).json({ message: 'You can only edit your own posts.' });
     }
 
-    const { caption, tags, visibility, retainedMedia } = req.body;
+    const { caption, tags, visibility, retainedMedia } = req.body || {};
 
     if (caption !== undefined) {
+      if (typeof caption !== 'string') {
+        return res.status(400).json({ message: 'Invalid post caption.' });
+      }
       post.caption = caption.trim();
       post.tags = extractHashtags(post.caption, tags);
     } else if (tags !== undefined) {
@@ -224,6 +256,7 @@ async function updatePost(req, res, next) {
       let keepUrls = [];
       try {
         keepUrls = Array.isArray(retainedMedia) ? retainedMedia : JSON.parse(retainedMedia);
+        if (!Array.isArray(keepUrls)) keepUrls = [];
       } catch (_) {
         keepUrls = [];
       }
@@ -239,7 +272,7 @@ async function updatePost(req, res, next) {
       post.media.push(...uploaded.filter(Boolean));
     }
 
-    if (!post.caption && post.media.length === 0 && !post.sharedFrom) {
+    if (!post.caption && post.media.length === 0 && !post.sharedFrom && !post.poll?.options?.length) {
       return res.status(400).json({ message: 'Post cannot be empty.' });
     }
 
@@ -318,8 +351,8 @@ async function toggleLike(req, res, next) {
 
 async function addComment(req, res, next) {
   try {
-    const { text } = req.body;
-    if (!text || !text.trim()) {
+    const { text } = req.body || {};
+    if (typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({ message: 'Comment text is required.' });
     }
 
@@ -401,7 +434,10 @@ async function sharePost(req, res, next) {
       return res.status(404).json({ message: 'Original post no longer exists.' });
     }
 
-    const { caption = '' } = req.body;
+    const { caption = '' } = req.body || {};
+    if (typeof caption !== 'string') {
+      return res.status(400).json({ message: 'Invalid share caption.' });
+    }
     rootPost.shareCount = (rootPost.shareCount || 0) + 1;
     await rootPost.save();
 
@@ -462,9 +498,9 @@ async function toggleSavePost(req, res, next) {
 
 async function toggleReaction(req, res, next) {
   try {
-    const { emoji } = req.body;
+    const { emoji } = req.body || {};
     const allowed = ['❤️', '🔥', '😂', '🤯', '👏'];
-    if (!allowed.includes(emoji)) {
+    if (typeof emoji !== 'string' || !allowed.includes(emoji)) {
       return res.status(400).json({ message: 'Invalid reaction emoji.' });
     }
 
@@ -510,7 +546,10 @@ async function toggleReaction(req, res, next) {
 
 async function votePoll(req, res, next) {
   try {
-    const { optionId } = req.body;
+    const { optionId } = req.body || {};
+    if (!optionId || !mongoose.Types.ObjectId.isValid(optionId)) {
+      return res.status(400).json({ message: 'Invalid poll option.' });
+    }
     const post = await Post.findById(req.params.id);
     if (!post || !post.poll || !post.poll.options?.length) {
       return res.status(404).json({ message: 'Poll not found on this post.' });

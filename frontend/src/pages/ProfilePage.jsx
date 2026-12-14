@@ -56,9 +56,10 @@ export default function ProfilePage() {
     currentUser && profile && currentUser._id === profile._id;
 
   const loadProfile = useCallback(async () => {
+    const target = username || currentUser?.username;
+    if (!target) return;
     setLoading(true);
     try {
-      const target = username || currentUser?.username;
       const [profRes, postsRes] = await Promise.all([
         api.get(`/users/${target}`),
         api.get(`/posts/user/${target}`),
@@ -101,10 +102,34 @@ export default function ProfilePage() {
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    const fullName = editForm.fullName.trim();
+    const cleanUsername = editForm.username.trim().toLowerCase();
+    const cleanWebsite = editForm.website.trim();
+
+    if (fullName.length < 2 || fullName.length > 60) {
+      showToast('Full name must be between 2 and 60 characters.', 'error');
+      return;
+    }
+    if (!/^[a-z0-9._]{3,30}$/.test(cleanUsername)) {
+      showToast(
+        'Username must be 3-30 characters and contain only letters, numbers, dots, or underscores.',
+        'error'
+      );
+      return;
+    }
+    if (cleanWebsite && !/^https?:\/\/\S+$/i.test(cleanWebsite)) {
+      showToast('Website URL must start with http:// or https://.', 'error');
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const formData = new FormData();
-      Object.entries(editForm).forEach(([k, v]) => formData.append(k, v));
+      formData.append('fullName', fullName);
+      formData.append('username', cleanUsername);
+      formData.append('bio', editForm.bio.trim());
+      formData.append('location', editForm.location.trim());
+      formData.append('website', cleanWebsite);
       if (avatarFile) formData.append('avatar', avatarFile);
       if (coverFile) formData.append('coverImage', coverFile);
 
@@ -285,9 +310,9 @@ export default function ProfilePage() {
                 <MapPin size={15} /> {profile.location}
               </span>
             )}
-            {profile.website && (
+            {profile.website && /^https?:\/\//i.test(profile.website) && (
               <a
-                href={profile.website.startsWith('http') ? profile.website : `https://${profile.website}`}
+                href={profile.website}
                 target="_blank"
                 rel="noreferrer"
                 style={{

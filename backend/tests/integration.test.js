@@ -304,3 +304,55 @@ test('24h Stories, Interactive Polls, Emoji Reactions, and Live Mood status', as
   assert.equal(moodRes.status, 200);
   assert.equal(moodRes.data.mood.text, 'Launching');
 });
+
+test('Input validation and server error resilience (no 500s on bad inputs)', async () => {
+  // Regex metacharacters in search must return 200, not 500
+  const searchUsersSpecial = await apiReq('/users/search?q=c++[(test]', { token: mayaToken });
+  assert.equal(searchUsersSpecial.status, 200);
+
+  const searchPostsSpecial = await apiReq('/posts?mode=all&search=c++[(test]', { token: mayaToken });
+  assert.equal(searchPostsSpecial.status, 200);
+
+  // Non-string auth payloads must return 400, not TypeError 500
+  const badLogin = await apiReq('/auth/login', {
+    method: 'POST',
+    body: { identifier: 12345, password: null },
+  });
+  assert.equal(badLogin.status, 400);
+
+  const badReg = await apiReq('/auth/register', {
+    method: 'POST',
+    body: {
+      fullName: 'Bad User',
+      username: 'bad user!',
+      email: 'not-an-email',
+      password: 'password123',
+      confirmPassword: 'password123',
+    },
+  });
+  assert.equal(badReg.status, 400);
+
+  // Malformed JSON must return 400, not 500
+  const badJsonRes = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"identifier": "broken"',
+  });
+  assert.equal(badJsonRes.status, 400);
+
+  // Invalid ObjectId in conversation/poll must return 400, not 500
+  const badConvo = await apiReq('/messages/conversations', {
+    method: 'POST',
+    token: mayaToken,
+    body: { recipientId: 'not-an-object-id' },
+  });
+  assert.equal(badConvo.status, 400);
+
+  // Invalid website URL on profile update must return 400
+  const badWebsite = await apiReq('/users/profile', {
+    method: 'PUT',
+    token: mayaToken,
+    body: { website: 'javascript:alert(1)' },
+  });
+  assert.equal(badWebsite.status, 400);
+});

@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const User = require('../models/User');
@@ -25,9 +26,9 @@ async function getConversations(req, res, next) {
 
 async function getOrCreateConversation(req, res, next) {
   try {
-    const { recipientId } = req.body;
-    if (!recipientId) {
-      return res.status(400).json({ message: 'Recipient ID is required.' });
+    const { recipientId } = req.body || {};
+    if (!recipientId || !mongoose.Types.ObjectId.isValid(recipientId)) {
+      return res.status(400).json({ message: 'Valid recipient ID is required.' });
     }
     if (recipientId === req.user._id.toString()) {
       return res.status(400).json({ message: 'Cannot start a conversation with yourself.' });
@@ -106,7 +107,10 @@ async function getMessages(req, res, next) {
 
 async function sendMessage(req, res, next) {
   try {
-    const { recipientId, conversationId, text = '' } = req.body;
+    const { recipientId, conversationId, text = '' } = req.body || {};
+    if (typeof text !== 'string') {
+      return res.status(400).json({ message: 'Invalid message text.' });
+    }
     const file = req.file;
 
     if (!text.trim() && !file) {
@@ -117,6 +121,9 @@ async function sendMessage(req, res, next) {
     let targetRecipientId = recipientId;
 
     if (conversationId) {
+      if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+        return res.status(400).json({ message: 'Invalid conversation ID.' });
+      }
       conversation = await Conversation.findById(conversationId);
       if (!conversation) {
         return res.status(404).json({ message: 'Conversation not found.' });
@@ -130,9 +137,19 @@ async function sendMessage(req, res, next) {
       targetRecipientId = conversation.participants
         .find((id) => id.toString() !== req.user._id.toString())
         ?.toString();
+      if (!targetRecipientId) {
+        return res.status(400).json({ message: 'Conversation has no valid recipient.' });
+      }
     } else if (targetRecipientId) {
+      if (!mongoose.Types.ObjectId.isValid(targetRecipientId)) {
+        return res.status(400).json({ message: 'Invalid recipient ID.' });
+      }
       if (targetRecipientId === req.user._id.toString()) {
         return res.status(400).json({ message: 'Cannot send a message to yourself.' });
+      }
+      const recipientExists = await User.findById(targetRecipientId).select('_id');
+      if (!recipientExists) {
+        return res.status(404).json({ message: 'Recipient user not found.' });
       }
       conversation = await Conversation.findOne({
         participants: { $all: [req.user._id, targetRecipientId], $size: 2 },
@@ -165,6 +182,9 @@ async function sendMessage(req, res, next) {
       readBy: [req.user._id],
     });
 
+    if (!conversation.unreadCounts) {
+      conversation.unreadCounts = new Map();
+    }
     const prevUnread = conversation.unreadCounts.get(targetRecipientId.toString()) || 0;
     conversation.lastMessage = message._id;
     conversation.unreadCounts.set(targetRecipientId.toString(), prevUnread + 1);

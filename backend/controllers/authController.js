@@ -12,10 +12,35 @@ function signToken(userId) {
 
 async function register(req, res, next) {
   try {
-    const { fullName, username, email, password, confirmPassword } = req.body;
+    const { fullName, username, email, password, confirmPassword } = req.body || {};
 
-    if (!fullName || !username || !email || !password) {
+    if (
+      typeof fullName !== 'string' ||
+      typeof username !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !fullName.trim() ||
+      !username.trim() ||
+      !email.trim() ||
+      !password
+    ) {
       return res.status(400).json({ message: 'All fields are required.' });
+    }
+
+    if (fullName.trim().length < 2 || fullName.trim().length > 60) {
+      return res.status(400).json({ message: 'Full name must be between 2 and 60 characters.' });
+    }
+
+    const normalizedUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9._]{3,30}$/.test(normalizedUsername)) {
+      return res.status(400).json({
+        message: 'Username must be 3-30 characters and contain only letters, numbers, dots, or underscores.',
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      return res.status(400).json({ message: 'Please provide a valid email address.' });
     }
 
     if (confirmPassword !== undefined && password !== confirmPassword) {
@@ -25,9 +50,6 @@ async function register(req, res, next) {
     if (password.length < 6) {
       return res.status(400).json({ message: 'Password must be at least 6 characters.' });
     }
-
-    const normalizedEmail = email.trim().toLowerCase();
-    const normalizedUsername = username.trim().toLowerCase();
 
     const existing = await User.findOne({
       $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
@@ -59,10 +81,11 @@ async function register(req, res, next) {
 
 async function login(req, res, next) {
   try {
-    const { identifier, email, password } = req.body;
-    const loginKey = (identifier || email || '').trim().toLowerCase();
+    const { identifier, email, password } = req.body || {};
+    const rawKey = typeof identifier === 'string' ? identifier : typeof email === 'string' ? email : '';
+    const loginKey = rawKey.trim().toLowerCase();
 
-    if (!loginKey || !password) {
+    if (!loginKey || typeof password !== 'string' || !password) {
       return res.status(400).json({ message: 'Email/username and password are required.' });
     }
 
@@ -110,9 +133,13 @@ async function logout(_req, res) {
 
 async function forgotPassword(req, res, next) {
   try {
-    const { email } = req.body;
-    if (!email) {
+    const { email } = req.body || {};
+    if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({ message: 'Please enter your email address.' });
+    }
+
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return res.status(400).json({ message: 'Please provide a valid email address.' });
     }
 
     const user = await User.findOne({ email: email.trim().toLowerCase() });
@@ -143,8 +170,8 @@ async function forgotPassword(req, res, next) {
 
 async function resetPassword(req, res, next) {
   try {
-    const { token, password, confirmPassword } = req.body;
-    if (!token || !password) {
+    const { token, password, confirmPassword } = req.body || {};
+    if (typeof token !== 'string' || !token.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({ message: 'Reset token and new password are required.' });
     }
 

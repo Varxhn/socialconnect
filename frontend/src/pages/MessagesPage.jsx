@@ -69,8 +69,9 @@ export default function MessagesPage() {
 
   const loadMessages = useCallback(
     async (convoId) => {
-      if (!convoId) return;
+      if (!convoId || !user?._id) return;
       setLoadingMsgs(true);
+      setTypingUserId('');
       try {
         const { data } = await api.get(`/messages/${convoId}`);
         setMessages(data.messages || []);
@@ -476,7 +477,17 @@ export default function MessagesPage() {
                   type="file"
                   accept="image/*,video/*"
                   hidden
-                  onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 25 * 1024 * 1024) {
+                      showToast('Attachment must be 25MB or smaller.', 'error');
+                      e.target.value = '';
+                      return;
+                    }
+                    setMediaFile(file);
+                    e.target.value = '';
+                  }}
                 />
               </label>
 

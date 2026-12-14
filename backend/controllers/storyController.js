@@ -1,6 +1,7 @@
+const path = require('path');
 const Story = require('../models/Story');
 const User = require('../models/User');
-const { uploadMediaFile } = require('../config/cloudinary');
+const { uploadMediaFile, deleteMediaAsset } = require('../config/cloudinary');
 
 async function getStories(req, res, next) {
   try {
@@ -64,7 +65,10 @@ async function getStories(req, res, next) {
 
 async function createStory(req, res, next) {
   try {
-    const { text = '', bgGradient } = req.body;
+    const { text = '', bgGradient } = req.body || {};
+    if (typeof text !== 'string') {
+      return res.status(400).json({ message: 'Invalid story text.' });
+    }
     const file = req.file;
 
     if (!text.trim() && !file) {
@@ -122,6 +126,9 @@ async function deleteStory(req, res, next) {
     }
     if (story.author.toString() !== req.user._id.toString()) {
       return res.status(403).json({ message: 'You can only delete your own story.' });
+    }
+    if (story.mediaUrl && story.mediaUrl.startsWith('/uploads/')) {
+      await deleteMediaAsset(path.basename(story.mediaUrl), story.mediaType);
     }
     await story.deleteOne();
     return res.json({ message: 'Story deleted.', id: req.params.id });

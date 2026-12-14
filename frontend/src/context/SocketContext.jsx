@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
@@ -14,8 +14,8 @@ export function SocketProvider({ children }) {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
 
-  const syncUnreadCounts = async () => {
-    if (!token || !user) return;
+  const syncUnreadCounts = useCallback(async () => {
+    if (!token || !user?._id) return;
     try {
       const [notifRes, convoRes] = await Promise.all([
         api.get('/notifications'),
@@ -30,14 +30,14 @@ export function SocketProvider({ children }) {
     } catch (_) {
       // ignore initial sync failure
     }
-  };
+  }, [token, user?._id]);
 
   useEffect(() => {
-    if (!token || !user) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-      }
+    if (!token || !user?._id) {
+      setSocket((prev) => {
+        if (prev) prev.disconnect();
+        return null;
+      });
       setOnlineUserIds([]);
       setUnreadNotifications(0);
       setUnreadMessages(0);
@@ -71,12 +71,16 @@ export function SocketProvider({ children }) {
       }
     });
 
+    s.on('connect_error', () => {
+      // Prevent noisy unhandled socket connection errors on session transitions
+    });
+
     setSocket(s);
 
     return () => {
       s.disconnect();
     };
-  }, [token, user?._id]);
+  }, [token, user?._id, syncUnreadCounts, showToast]);
 
   return (
     <SocketContext.Provider

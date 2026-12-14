@@ -68,7 +68,9 @@ export default function PostCard({
     setPoll(post.poll || null);
     setReactions(post.reactions || []);
     setLikes(post.likes || []);
-  }, [post._id, post.poll, post.reactions, post.likes]);
+    setComments(post.comments || []);
+    setShareCount(post.shareCount || 0);
+  }, [post._id, post.poll, post.reactions, post.likes, post.comments, post.shareCount]);
 
   useEffect(() => {
     if (!socket || !post.poll) return;
@@ -213,7 +215,7 @@ export default function PostCard({
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <Link
-          to={`/profile/${post.author?.username}`}
+          to={post.author?.username ? `/profile/${post.author.username}` : '#'}
           style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}
         >
           <Avatar
@@ -225,7 +227,7 @@ export default function PostCard({
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>
-                {post.author?.fullName}
+                {post.author?.fullName || 'Unknown User'}
               </span>
               {post.author?.isVerified && (
                 <BadgeCheck size={15} color="var(--accent)" aria-label="Verified" />
@@ -246,7 +248,7 @@ export default function PostCard({
               )}
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              @{post.author?.username} · {formatTimeAgo(post.createdAt)}
+              @{post.author?.username || 'unknown'} · {formatTimeAgo(post.createdAt)}
             </div>
           </div>
         </Link>
@@ -757,16 +759,16 @@ export default function PostCard({
                       background: 'var(--bg-elevated)',
                     }}
                   >
-                    <Link to={`/profile/${c.user?.username}`}>
+                    <Link to={c.user?.username ? `/profile/${c.user.username}` : '#'}>
                       <Avatar user={c.user} size={30} />
                     </Link>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <Link
-                          to={`/profile/${c.user?.username}`}
+                          to={c.user?.username ? `/profile/${c.user.username}` : '#'}
                           style={{ fontWeight: 600, fontSize: '0.84rem' }}
                         >
-                          {c.user?.fullName}
+                          {c.user?.fullName || 'User'}
                         </Link>
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                           {formatTimeAgo(c.createdAt)}

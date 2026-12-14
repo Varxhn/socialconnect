@@ -504,7 +504,12 @@ export default function StoriesBar() {
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Sparkles size={18} color="var(--accent)" /> Create 24h Story
               </h3>
-              <button type="button" className="btn-ghost" onClick={() => setCreateOpen(false)}>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setCreateOpen(false)}
+                aria-label="Close create story"
+              >
                 <X size={20} />
               </button>
             </div>
@@ -523,20 +528,37 @@ export default function StoriesBar() {
                   marginBottom: 14,
                 }}
               >
-                {storyPreview && (
-                  <img
-                    src={storyPreview}
-                    alt="Story preview"
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      opacity: 0.78,
-                    }}
-                  />
-                )}
+                {storyPreview &&
+                  (storyFile?.type?.startsWith('video/') ? (
+                    <video
+                      src={storyPreview}
+                      muted
+                      autoPlay
+                      loop
+                      playsInline
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        opacity: 0.78,
+                      }}
+                    />
+                  ) : (
+                    <img
+                      src={storyPreview}
+                      alt="Story preview"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        opacity: 0.78,
+                      }}
+                    />
+                  ))}
                 <p
                   style={{
                     position: 'relative',
@@ -598,7 +620,17 @@ export default function StoriesBar() {
                     type="file"
                     accept="image/*,video/*"
                     hidden
-                    onChange={(e) => setStoryFile(e.target.files?.[0] || null)}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 25 * 1024 * 1024) {
+                        showToast('Story media must be 25MB or smaller.', 'error');
+                        e.target.value = '';
+                        return;
+                      }
+                      setStoryFile(file);
+                      e.target.value = '';
+                    }}
                   />
                 </label>
 

@@ -58,6 +58,13 @@ export default function PostModal({ isOpen, onClose, postToEdit = null, onSaved 
     if (!selected.length) return;
     if (totalCount + selected.length > 6) {
       showToast('You can attach up to 6 images or videos per post.', 'error');
+      e.target.value = '';
+      return;
+    }
+    const oversized = selected.find((f) => f.size > 25 * 1024 * 1024);
+    if (oversized) {
+      showToast(`"${oversized.name}" exceeds the 25MB file size limit.`, 'error');
+      e.target.value = '';
       return;
     }
     setNewFiles((prev) => [...prev, ...selected]);
@@ -77,6 +84,11 @@ export default function PostModal({ isOpen, onClose, postToEdit = null, onSaved 
     const validPollOptions = showPoll
       ? pollOptions.map((o) => o.trim()).filter(Boolean)
       : [];
+
+    if (!postToEdit && showPoll && validPollOptions.length < 2) {
+      showToast('Please enter at least 2 poll options or remove the poll.', 'error');
+      return;
+    }
 
     if (
       !caption.trim() &&

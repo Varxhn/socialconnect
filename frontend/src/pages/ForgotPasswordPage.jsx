@@ -22,13 +22,18 @@ export default function ForgotPasswordPage() {
   const handleRequestReset = async (e) => {
     e.preventDefault();
     setError('');
-    if (!email.trim()) {
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail) {
       setError('Please enter your registered email address.');
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
     setSubmitting(true);
     try {
-      const { data } = await api.post('/auth/forgot-password', { email });
+      const { data } = await api.post('/auth/forgot-password', { email: trimmedEmail });
       if (data.resetToken) {
         setDevTokenHint(data.resetToken);
         setToken(data.resetToken);
@@ -47,6 +52,10 @@ export default function ForgotPasswordPage() {
     setError('');
     if (!token.trim() || !password) {
       setError('Reset token and new password are required.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
       return;
     }
     if (password !== confirmPassword) {
@@ -119,7 +128,7 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 1 ? (
-          <form onSubmit={handleRequestReset} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form onSubmit={handleRequestReset} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label className="input-label" htmlFor="reset-email">
                 Email Address

@@ -30,8 +30,26 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
 
-    if (!form.fullName.trim() || !form.username.trim() || !form.email.trim() || !form.password) {
+    const fullName = form.fullName.trim();
+    const username = form.username.trim().toLowerCase();
+    const email = form.email.trim().toLowerCase();
+
+    if (!fullName || !username || !email || !form.password) {
       setError('Please complete all required fields.');
+      return;
+    }
+    if (fullName.length < 2 || fullName.length > 60) {
+      setError('Full name must be between 2 and 60 characters.');
+      return;
+    }
+    if (!/^[a-z0-9._]{3,30}$/.test(username)) {
+      setError(
+        'Username must be 3-30 characters and contain only letters, numbers, dots, or underscores.'
+      );
+      return;
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setError('Please enter a valid email address.');
       return;
     }
     if (form.password.length < 6) {
@@ -45,7 +63,12 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const user = await register(form);
+      const user = await register({
+        ...form,
+        fullName,
+        username,
+        email,
+      });
       showToast(`Welcome to SocialConnect, ${user.fullName}!`, 'success');
       navigate('/');
     } catch (err) {
@@ -103,7 +126,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
           <div>
             <label className="input-label" htmlFor="reg-fullname">
               Full Name
@@ -168,6 +191,7 @@ export default function RegisterPage() {
                 type="button"
                 className="btn-ghost"
                 onClick={() => setShowPassword((prev) => !prev)}
+                aria-label="Toggle password visibility"
                 style={{
                   position: 'absolute',
                   right: 6,
