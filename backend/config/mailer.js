@@ -110,6 +110,9 @@ async function sendPasswordResetEmail({ to, fullName, resetToken, resetUrl }) {
     };
   } catch (err) {
     if (isSmtpConfigured()) {
+      if (err.code === 'EAUTH' || err.responseCode === 535) {
+        err.friendlyMessage = `SMTP authentication failed for ${process.env.SMTP_USER}. Verify SMTP_PASS is a Google App Password created for that exact account.`;
+      }
       throw err;
     }
     console.warn('Ethereal email preview unavailable:', err.message);

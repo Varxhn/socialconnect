@@ -171,7 +171,9 @@ async function forgotPassword(req, res, next) {
       user.resetPasswordExpire = undefined;
       await user.save({ validateBeforeSave: false });
       return res.status(502).json({
-        message: 'Failed to send password reset email. Please check your SMTP configuration.',
+        message:
+          mailErr.friendlyMessage ||
+          'Failed to send password reset email. Please check your SMTP configuration.',
       });
     }
 

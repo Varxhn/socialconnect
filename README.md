@@ -91,4 +91,5 @@ When clicking **Forgot password?**, SocialConnect sends an email containing a **
      EMAIL_FROM=SocialConnect <your_gmail@gmail.com>
      ```
   4. Register an account on `/register` with the destination email address, then request a reset code on `/forgot-password`.
+  - **Troubleshooting `535-5.7.8 Username and Password not accepted`**: Ensure you are signed in to the exact same Google account as `SMTP_USER` when creating the App Password (check your top-right Google profile icon if multiple accounts are signed in), and use Google's 16-letter App Password rather than your normal Gmail login password.
 - **Zero-Config Local Dev**: If `SMTP_PASS` is left blank, SocialConnect automatically uses an Ethereal SMTP test inbox and displays an **Open sent email preview** link alongside the dev code.

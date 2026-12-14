@@ -9,6 +9,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { connectDB } = require('./config/db');
 const { initSocket } = require('./config/socket');
 const { seedIfEmpty, ensureSeedAssets } = require('./config/seed');
+const { isSmtpConfigured } = require('./config/mailer');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { noStore, publicCache, privateRevalidate } = require('./middleware/cacheHeaders');
 
@@ -143,6 +144,11 @@ async function start() {
   }
   server.listen(PORT, () => {
     console.log(`SocialConnect server listening on http://localhost:${PORT}`);
+    console.log(
+      isSmtpConfigured()
+        ? `Password reset mailer: SMTP (${process.env.SMTP_USER} via ${process.env.SMTP_HOST})`
+        : 'Password reset mailer: Ethereal dev preview mode (set SMTP_PASS in backend/.env for real Gmail delivery)'
+    );
   });
 }
 
