@@ -1,0 +1,13 @@
+{
+  "name": "socialconnect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SocialConnect - Full-stack social media web application",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev": "node scripts/dev.js",
+    "start": "node scripts/dev.js",
+    "test": "npm --prefix backend test",
+    "build": "npm --prefix frontend run build"
+  }
+}

@@ -5,44 +5,73 @@ A full-stack modern social media web application built with React, Node.js, Expr
 ## Features
 
 - **Authentication**: Register, Login (email or username), Logout, JWT persistent sessions, Forgot & Reset Password, bcrypt password hashing.
-- **Home Feed & Explore**: Following and For You feeds, multi-image and video posts, edit/delete own posts, likes, comments (add & delete), repost/share with quote, bookmarks, hashtag filtering, infinite scroll, and skeleton loading screens.
+- **24h Ephemeral Stories & Live Vibe**: Gradient text or photo/video stories with a 24-hour TTL index, interactive story viewer, and live user mood/vibe badges.
+- **Home Feed & Explore**: Following and For You feeds, multi-image and video posts, interactive live polls, multi-emoji reactions, edit/delete own posts, comments, repost/share with quote, bookmarks, hashtag filtering, and infinite scroll.
 - **User Profiles**: Avatar and cover image uploads, bio, location, website, followers & following lists, follow/unfollow toggle, post grid/list views, and saved bookmarks tab.
 - **Real-Time Messaging & Notifications**: Socket.IO 1-on-1 direct messaging with typing indicators, online status dots, media attachments, unread badges, and instant activity notifications.
-- **UI/UX**: Dark mode default with persistent Light/Dark theme switching, responsive desktop/tablet/mobile layouts, and toast notifications.
+- **UI/UX & Quick Jump**: Dark mode default with persistent Light/Dark theme switching, `Ctrl+K` command palette, responsive desktop/tablet/mobile layouts, skeleton loading screens, and toast notifications.
 
 ## Tech Stack
 
 - **Frontend**: React 18, Vite, React Router DOM, Axios, Lucide React, Socket.IO Client
 - **Backend**: Node.js, Express.js, JWT, bcryptjs, Multer, Cloudinary (with automatic local `/uploads` fallback when Cloudinary credentials are omitted), Socket.IO
-- **Database**: MongoDB with Mongoose ODM (includes optional `mongodb-memory-server` fallback in development when `USE_IN_MEMORY_DB=auto`)
+- **Database**: MongoDB with Mongoose ODM (includes automatic `mongodb-memory-server` fallback in development when `USE_IN_MEMORY_DB=auto`)
 
-## Local Setup
+## Prerequisites
 
-### 1. Backend
+- **Node.js 18+** (tested on Node 24) and **npm**
+- **MongoDB** (optional for local development — if no local MongoDB server is running on `127.0.0.1:27017`, the backend automatically starts an embedded MongoDB instance via `mongodb-memory-server`)
+
+## Quick Local Setup (Windows, macOS, Linux)
+
+Clone the repository and run the two root commands:
+
+```bash
+git clone https://github.com/Varxhn/socialconnect.git
+cd socialconnect
+npm run setup
+npm run dev
+```
+
+- `npm run setup` creates `backend/.env` and `frontend/.env` from `.env.example` (if missing) and installs dependencies in both folders.
+- `npm run dev` starts both servers together:
+  - **Backend API & Socket.IO**: `http://localhost:5000`
+  - **Frontend (Vite)**: `http://localhost:5173` *(if 5173 is in use, Vite prints the fallback port such as `5174`)*
+
+> **Note:** On the very first boot without a local MongoDB service running, `mongodb-memory-server` downloads the MongoDB binary once (~600 MB, ~30–60 seconds). Wait until the console prints `SocialConnect server listening on http://localhost:5000`.
+
+### Manual Setup (Two Terminals)
+
+#### 1. Backend
 
 ```bash
 cd backend
-cp .env.example .env
 npm install
+# macOS/Linux: cp .env.example .env
+# Windows CMD: copy .env.example .env
 npm run dev
 ```
 
-Backend runs at `http://localhost:5000`.
-
-### 2. Frontend
+#### 2. Frontend
 
 ```bash
 cd frontend
-cp .env.example .env
 npm install
+# macOS/Linux: cp .env.example .env
+# Windows CMD: copy .env.example .env
 npm run dev
 ```
 
-Frontend runs at `http://localhost:5173`.
+## Testing
+
+```bash
+npm test
+npm run build
+```
 
 ## Demo Credentials
 
-When starting with an empty database, SocialConnect seeds sample creators and posts automatically (`SEED_ON_BOOT=true`):
+When starting with an empty database, SocialConnect seeds sample creators, stories, polls, and posts automatically (`SEED_ON_BOOT=true`):
 
 - **Email**: `maya@socialconnect.dev`
 - **Password**: `password123`

@@ -20,9 +20,14 @@ function emitAll(event, payload) {
 
 function initSocket(httpServer, allowedOrigin) {
   const { Server } = require('socket.io');
+  const corsOrigin =
+    typeof allowedOrigin === 'function'
+      ? (origin, cb) => cb(null, allowedOrigin(origin))
+      : allowedOrigin;
+
   ioInstance = new Server(httpServer, {
     cors: {
-      origin: allowedOrigin,
+      origin: corsOrigin,
       credentials: true,
     },
   });

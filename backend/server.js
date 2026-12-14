@@ -22,7 +22,19 @@ const app = express();
 const server = http.createServer(app);
 
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
-const allowedOrigins = clientOrigin.split(',').map((o) => o.trim());
+const allowedOrigins = clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+  ) {
+    return true;
+  }
+  return false;
+}
 
 app.use(
   helmet({
@@ -32,10 +44,10 @@ app.use(
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (isOriginAllowed(origin)) {
         return cb(null, true);
       }
-      return cb(null, true);
+      return cb(new Error('Origin not allowed by CORS'));
     },
     credentials: true,
   })
@@ -68,7 +80,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-initSocket(server, allowedOrigins);
+initSocket(server, isOriginAllowed);
 
 const PORT = Number(process.env.PORT) || 5000;
 

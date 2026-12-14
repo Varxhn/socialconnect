@@ -28,7 +28,14 @@ async function connectDB() {
 }
 
 async function startMemoryMongo() {
-  const { MongoMemoryServer } = require('mongodb-memory-server');
+  let MongoMemoryServer;
+  try {
+    ({ MongoMemoryServer } = require('mongodb-memory-server'));
+  } catch (_) {
+    throw new Error(
+      'MongoDB is not reachable at MONGO_URI and mongodb-memory-server is not installed. Run "npm install" in backend/ or start MongoDB.'
+    );
+  }
   memoryServer = await MongoMemoryServer.create({
     instance: { dbName: 'socialconnect' },
   });
