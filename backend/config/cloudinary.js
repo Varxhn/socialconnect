@@ -42,6 +42,17 @@ async function uploadMediaFile(file, folder = 'socialconnect') {
     };
   }
 
+  if (process.env.VERCEL === '1') {
+    if (file.path && fs.existsSync(file.path)) {
+      fs.unlinkSync(file.path);
+    }
+    const err = new Error(
+      'Cloudinary credentials (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) are required for media uploads on Vercel.'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
   const filename = path.basename(file.path);
   return {
     url: `/uploads/${filename}`,

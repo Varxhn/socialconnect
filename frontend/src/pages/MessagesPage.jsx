@@ -133,6 +133,21 @@ export default function MessagesPage() {
     };
   }, [socket, activeConvoId, user?._id, syncUnreadCounts]);
 
+  // Serverless polling fallback when Socket.IO is unavailable (e.g. single-project Vercel)
+  useEffect(() => {
+    if (socket || !activeConvoId || !user?._id) return;
+    const interval = window.setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const { data } = await api.get(`/messages/${activeConvoId}`, { skipCache: true });
+        setMessages(data.messages || []);
+      } catch (_) {
+        // ignore transient polling failures
+      }
+    }, 8000);
+    return () => window.clearInterval(interval);
+  }, [socket, activeConvoId, user?._id]);
+
   const handleTypingChange = (val) => {
     setText(val);
     if (!socket || !partner || !activeConvoId) return;

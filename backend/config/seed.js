@@ -8,6 +8,7 @@ const Message = require('../models/Message');
 const Notification = require('../models/Notification');
 
 function ensureSeedAssets() {
+  if (process.env.VERCEL === '1') return;
   const assetsDir = path.join(__dirname, '..', 'seed-assets');
   if (!fs.existsSync(assetsDir)) {
     fs.mkdirSync(assetsDir, { recursive: true });

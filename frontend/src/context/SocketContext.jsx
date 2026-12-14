@@ -46,6 +46,19 @@ export function SocketProvider({ children }) {
 
     syncUnreadCounts();
 
+    const shouldEnableSocket =
+      import.meta.env.DEV || Boolean(import.meta.env.VITE_SOCKET_URL);
+
+    if (!shouldEnableSocket) {
+      // Single-project serverless deployment (e.g. Vercel): poll unread counts quietly
+      const interval = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          syncUnreadCounts();
+        }
+      }, 15000);
+      return () => window.clearInterval(interval);
+    }
+
     const socketUrl = import.meta.env.VITE_SOCKET_URL || '/';
     const s = io(socketUrl, {
       auth: { token },

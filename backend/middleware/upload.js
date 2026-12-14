@@ -1,8 +1,12 @@
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const multer = require('multer');
 
-const uploadsDir = path.join(__dirname, '..', 'uploads');
+const uploadsDir =
+  process.env.VERCEL === '1'
+    ? path.join(os.tmpdir(), 'socialconnect-uploads')
+    : path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }

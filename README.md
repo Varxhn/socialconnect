@@ -93,3 +93,16 @@ When clicking **Forgot password?**, SocialConnect sends an email containing a **
   4. Register an account on `/register` with the destination email address, then request a reset code on `/forgot-password`.
   - **Troubleshooting `535-5.7.8 Username and Password not accepted`**: Ensure you are signed in to the exact same Google account as `SMTP_USER` when creating the App Password (check your top-right Google profile icon if multiple accounts are signed in), and use Google's 16-letter App Password rather than your normal Gmail login password.
 - **Zero-Config Local Dev**: If `SMTP_PASS` is left blank, SocialConnect automatically uses an Ethereal SMTP test inbox and displays an **Open sent email preview** link alongside the dev code.
+
+## Deploy to Vercel
+
+SocialConnect includes [vercel.json](vercel.json) and [api/index.js](api/index.js) to deploy both the Vite frontend and Express REST API together in a single Vercel project:
+
+1. Push/import the repository (`https://github.com/Varxhn/socialconnect`) in Vercel.
+2. Leave the **Root Directory** as `./` (`vercel.json` configures install, build, `frontend/dist` output, and `/api/*` routing automatically).
+3. Add these **Environment Variables** in Vercel Project Settings:
+   - `MONGO_URI`: Your MongoDB Atlas connection string (`mongodb+srv://...`)
+   - `JWT_SECRET`: Strong random secret string
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: Required for persistent image/video uploads on serverless Vercel
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`: Optional for 6-digit Gmail password reset emails
+4. Deploy — Vercel builds `frontend/dist`, serves static assets with immutable caching, and runs the Express API via `/api/index.js`. *(Note: In single-project Vercel serverless mode without a persistent WebSocket host, chat and notifications automatically fall back to lightweight background polling; if you also host `backend/` on a WebSocket-capable Node server, set `VITE_SOCKET_URL` in Vercel.)*

@@ -25,7 +25,14 @@ const server = http.createServer(app);
 app.set('etag', false);
 
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
-const allowedOrigins = clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
+const allowedOrigins = [
+  ...clientOrigin.split(',').map((o) => o.trim()).filter(Boolean),
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ...(process.env.VERCEL_BRANCH_URL ? [`https://${process.env.VERCEL_BRANCH_URL}`] : []),
+  ...(process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`]
+    : []),
+];
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
@@ -65,28 +72,55 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+let readyPromise = null;
+async function ensureReady() {
+  if (readyPromise) return readyPromise;
+  readyPromise = (async () => {
+    await connectDB();
+    if (process.env.SEED_ON_BOOT !== 'false') {
+      await seedIfEmpty();
+    }
+  })().catch((err) => {
+    readyPromise = null;
+    throw err;
+  });
+  return readyPromise;
+}
+
 ensureSeedAssets();
-app.use(
-  '/uploads',
-  express.static(path.join(__dirname, 'uploads'), {
-    maxAge: '7d',
-    immutable: true,
-    etag: false,
-    lastModified: false,
-  })
-);
-app.use(
-  '/seed-assets',
-  express.static(path.join(__dirname, 'seed-assets'), {
-    maxAge: '30d',
-    immutable: true,
-    etag: false,
-    lastModified: false,
-  })
-);
+if (process.env.VERCEL !== '1') {
+  app.use(
+    '/uploads',
+    express.static(path.join(__dirname, 'uploads'), {
+      maxAge: '7d',
+      immutable: true,
+      etag: false,
+      lastModified: false,
+    })
+  );
+  app.use(
+    '/seed-assets',
+    express.static(path.join(__dirname, 'seed-assets'), {
+      maxAge: '30d',
+      immutable: true,
+      etag: false,
+      lastModified: false,
+    })
+  );
+}
 
 app.get('/api/health', publicCache(10, 30), (_req, res) => {
   res.json({ status: 'ok', service: 'SocialConnect API', timestamp: new Date().toISOString() });
+});
+
+app.use('/api', async (req, _res, next) => {
+  if (req.path === '/health') return next();
+  try {
+    await ensureReady();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use('/api/auth', noStore, authLimiter, authRoutes);
@@ -133,15 +167,14 @@ if (
 app.use(notFound);
 app.use(errorHandler);
 
-initSocket(server, isOriginAllowed);
+if (process.env.VERCEL !== '1') {
+  initSocket(server, isOriginAllowed);
+}
 
 const PORT = Number(process.env.PORT) || 5000;
 
 async function start() {
-  await connectDB();
-  if (process.env.SEED_ON_BOOT !== 'false') {
-    await seedIfEmpty();
-  }
+  await ensureReady();
   server.listen(PORT, () => {
     console.log(`SocialConnect server listening on http://localhost:${PORT}`);
     console.log(
@@ -159,4 +192,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, start };
+module.exports = { app, server, start, ensureReady };
