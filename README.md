@@ -74,8 +74,21 @@ When starting with an empty database, SocialConnect seeds sample creators, stori
 - **Email**: `maya@socialconnect.dev`
 - **Password**: `password123`
 
-## Password Reset Emails (Optional SMTP)
+## Password Reset Emails (6-Digit Code via Gmail / SMTP)
 
-When clicking **Forgot password?**, SocialConnect sends an email containing the 15-minute reset token and a direct reset link:
-- **Real Inbox (Gmail / Custom SMTP)**: Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` in `backend/.env`.
-- **Zero-Config Local Dev**: If `SMTP_HOST` is left blank, SocialConnect automatically uses an Ethereal SMTP test inbox and displays an **Open sent email preview** link alongside the dev token.
+When clicking **Forgot password?**, SocialConnect sends an email containing a **6-digit reset code** (valid for 15 minutes) and a direct reset link:
+
+- **Real Inbox via Gmail SMTP**:
+  1. Sign in to the sender Google Account and turn **2-Step Verification** **On** under **Security**.
+  2. Open https://myaccount.google.com/apppasswords (or search **App passwords** in Google Account), enter **`SocialConnect`**, and click **Create** — Google generates a **16-character App Password**.
+  3. Set these values in your local (gitignored) `backend/.env`:
+     ```env
+     SMTP_HOST=smtp.gmail.com
+     SMTP_PORT=587
+     SMTP_SECURE=false
+     SMTP_USER=your_gmail@gmail.com
+     SMTP_PASS=your_16_char_app_password
+     EMAIL_FROM=SocialConnect <your_gmail@gmail.com>
+     ```
+  4. Register an account on `/register` with the destination email address, then request a reset code on `/forgot-password`.
+- **Zero-Config Local Dev**: If `SMTP_PASS` is left blank, SocialConnect automatically uses an Ethereal SMTP test inbox and displays an **Open sent email preview** link alongside the dev code.
