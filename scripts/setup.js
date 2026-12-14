@@ -16,10 +16,10 @@ function copyEnvIfMissing(folder) {
 
 function runNpmInstall(folder) {
   console.log(`\nInstalling dependencies in ${folder}/...`);
-  const result = spawnSync('npm', ['install'], {
+  const result = spawnSync('npm install', {
     cwd: path.join(rootDir, folder),
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: true,
   });
   if (result.status !== 0) {
     process.exit(result.status || 1);

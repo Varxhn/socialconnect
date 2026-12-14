@@ -14,10 +14,10 @@ for (const folder of ['backend', 'frontend']) {
 }
 
 function launch(name, folder) {
-  const child = spawn('npm', ['run', 'dev'], {
+  const child = spawn('npm run dev', {
     cwd: path.join(rootDir, folder),
     stdio: ['inherit', 'pipe', 'pipe'],
-    shell: process.platform === 'win32',
+    shell: true,
   });
 
   const prefix = `[${name}] `;
