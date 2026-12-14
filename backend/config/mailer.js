@@ -3,6 +3,9 @@ const nodemailer = require('nodemailer');
 let cachedEtherealAccount = null;
 
 function isSmtpConfigured() {
+  if (process.env.NODE_ENV === 'test' && process.env.TEST_SMTP !== 'true') {
+    return false;
+  }
   return Boolean(
     process.env.SMTP_HOST &&
       process.env.SMTP_USER &&
@@ -12,6 +15,10 @@ function isSmtpConfigured() {
 }
 
 async function createTransporter() {
+  if (process.env.NODE_ENV === 'test' && process.env.TEST_SMTP !== 'true') {
+    return { mode: 'test', transporter: null, from: 'noreply@socialconnect.dev' };
+  }
+
   if (isSmtpConfigured()) {
     const port = Number(process.env.SMTP_PORT) || 587;
     const secure =
@@ -31,10 +38,6 @@ async function createTransporter() {
       }),
       from: process.env.EMAIL_FROM || `SocialConnect <${process.env.SMTP_USER.trim()}>`,
     };
-  }
-
-  if (process.env.NODE_ENV === 'test') {
-    return { mode: 'test', transporter: null, from: 'noreply@socialconnect.dev' };
   }
 
   if (!cachedEtherealAccount) {
