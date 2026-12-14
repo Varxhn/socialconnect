@@ -228,6 +228,15 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
   assert.equal(profile.status, 200);
   assert.equal(profile.data.user.username, 'bob.singh');
 
+  const clearedProfile = await apiReq('/users/profile', {
+    method: 'PUT',
+    token: mayaToken,
+    body: { removeAvatar: true, removeCoverImage: true },
+  });
+  assert.equal(clearedProfile.status, 200);
+  assert.equal(clearedProfile.data.user.avatar, '');
+  assert.equal(clearedProfile.data.user.coverImage, '');
+
   const follow = await apiReq(`/users/${arjunId}/follow`, {
     method: 'POST',
     token: mayaToken,

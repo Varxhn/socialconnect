@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Post = require('../models/Post');
-const { uploadMediaFile } = require('../config/cloudinary');
+const { uploadMediaFile, deleteMediaAsset } = require('../config/cloudinary');
 const { createAndEmitNotification } = require('./notificationHelper');
 
 function escapeRegex(value = '') {
@@ -49,7 +49,17 @@ async function updateProfile(req, res, next) {
       return res.status(404).json({ message: 'User not found.' });
     }
 
-    const { fullName, username, bio, location, website } = req.body || {};
+    const {
+      fullName,
+      username,
+      bio,
+      location,
+      website,
+      removeAvatar,
+      removeCoverImage,
+    } = req.body || {};
+    const shouldRemoveAvatar = removeAvatar === true || removeAvatar === 'true';
+    const shouldRemoveCover = removeCoverImage === true || removeCoverImage === 'true';
 
     if (fullName !== undefined) {
       if (typeof fullName !== 'string' || fullName.trim().length < 2 || fullName.trim().length > 60) {
@@ -93,13 +103,29 @@ async function updateProfile(req, res, next) {
     }
 
     if (req.files?.avatar?.[0]) {
+      if (user.avatar) {
+        await deleteMediaAsset(user.avatar, 'image');
+      }
       const uploaded = await uploadMediaFile(req.files.avatar[0], 'socialconnect/avatars');
       user.avatar = uploaded.url;
+    } else if (shouldRemoveAvatar) {
+      if (user.avatar) {
+        await deleteMediaAsset(user.avatar, 'image');
+      }
+      user.avatar = '';
     }
 
     if (req.files?.coverImage?.[0]) {
+      if (user.coverImage) {
+        await deleteMediaAsset(user.coverImage, 'image');
+      }
       const uploaded = await uploadMediaFile(req.files.coverImage[0], 'socialconnect/covers');
       user.coverImage = uploaded.url;
+    } else if (shouldRemoveCover) {
+      if (user.coverImage) {
+        await deleteMediaAsset(user.coverImage, 'image');
+      }
+      user.coverImage = '';
     }
 
     await user.save();

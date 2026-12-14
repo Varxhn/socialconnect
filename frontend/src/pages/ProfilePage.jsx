@@ -16,6 +16,7 @@ import {
   List,
   X,
   Camera,
+  Trash2,
 } from 'lucide-react';
 import api, { resolveMediaUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -59,7 +60,32 @@ export default function ProfilePage() {
   });
   const [avatarFile, setAvatarFile] = useState(null);
   const [coverFile, setCoverFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState('');
+  const [coverPreview, setCoverPreview] = useState('');
+  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [removeCoverImage, setRemoveCoverImage] = useState(false);
+  const [removingMedia, setRemovingMedia] = useState(''); // 'avatar' | 'coverImage' | ''
   const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(avatarFile);
+    setAvatarPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [avatarFile]);
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
 
   const isOwnProfile =
     currentUser && profile && currentUser._id === profile._id;
@@ -120,7 +146,28 @@ export default function ProfilePage() {
     });
     setAvatarFile(null);
     setCoverFile(null);
+    setRemoveAvatar(false);
+    setRemoveCoverImage(false);
     setEditModalOpen(true);
+  };
+
+  const handleQuickDeleteMedia = async (field) => {
+    setRemovingMedia(field);
+    try {
+      const payload =
+        field === 'avatar' ? { removeAvatar: true } : { removeCoverImage: true };
+      const { data } = await api.put('/users/profile', payload);
+      setProfile(data.user);
+      setUser(data.user);
+      showToast(
+        field === 'avatar' ? 'Profile avatar deleted.' : 'Cover image deleted.',
+        'info'
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setRemovingMedia('');
+    }
   };
 
   const handleSaveProfile = async (e) => {
@@ -154,7 +201,10 @@ export default function ProfilePage() {
       formData.append('location', editForm.location.trim());
       formData.append('website', cleanWebsite);
       if (avatarFile) formData.append('avatar', avatarFile);
+      else if (removeAvatar) formData.append('removeAvatar', 'true');
+
       if (coverFile) formData.append('coverImage', coverFile);
+      else if (removeCoverImage) formData.append('removeCoverImage', 'true');
 
       const { data } = await api.put('/users/profile', formData);
       setProfile(data.user);
@@ -259,7 +309,36 @@ export default function ProfilePage() {
               : 'var(--accent-gradient)',
             position: 'relative',
           }}
-        />
+        >
+          {isOwnProfile && profile.coverImage && (
+            <button
+              type="button"
+              onClick={() => handleQuickDeleteMedia('coverImage')}
+              disabled={removingMedia === 'coverImage'}
+              aria-label="Delete cover image"
+              title="Delete cover image"
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 999,
+                border: '1px solid rgba(255, 255, 255, 0.24)',
+                background: 'rgba(9, 11, 16, 0.72)',
+                backdropFilter: 'blur(8px)',
+                color: '#fff',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}
+            >
+              <Trash2 size={14} strokeWidth={2.2} />
+              <span>{removingMedia === 'coverImage' ? 'Deleting...' : 'Delete Cover'}</span>
+            </button>
+          )}
+        </div>
 
         <div style={{ padding: '0 22px 22px' }}>
           <div
@@ -273,14 +352,41 @@ export default function ProfilePage() {
               flexWrap: 'wrap',
             }}
           >
-            <div
-              style={{
-                border: '4px solid var(--bg-secondary)',
-                borderRadius: '999px',
-                background: 'var(--bg-secondary)',
-              }}
-            >
-              <Avatar user={profile} size={94} />
+            <div style={{ position: 'relative' }}>
+              <div
+                style={{
+                  border: '4px solid var(--bg-secondary)',
+                  borderRadius: '999px',
+                  background: 'var(--bg-secondary)',
+                }}
+              >
+                <Avatar user={profile} size={94} />
+              </div>
+              {isOwnProfile && profile.avatar && (
+                <button
+                  type="button"
+                  onClick={() => handleQuickDeleteMedia('avatar')}
+                  disabled={removingMedia === 'avatar'}
+                  aria-label="Delete avatar"
+                  title="Delete avatar"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    bottom: 2,
+                    width: 30,
+                    height: 30,
+                    borderRadius: '50%',
+                    border: '2px solid var(--bg-secondary)',
+                    background: 'var(--danger)',
+                    color: '#fff',
+                    display: 'grid',
+                    placeItems: 'center',
+                    boxShadow: '0 4px 10px rgba(0, 0, 0, 0.35)',
+                  }}
+                >
+                  <Trash2 size={13} strokeWidth={2.3} />
+                </button>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: 10, paddingTop: 52 }}>
@@ -632,27 +738,152 @@ export default function ProfilePage() {
             </div>
 
             <form onSubmit={handleSaveProfile} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                  <Camera size={15} />
-                  <span>{avatarFile ? avatarFile.name : 'Upload Avatar'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-                <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
-                  <Camera size={15} />
-                  <span>{coverFile ? coverFile.name : 'Upload Cover Image'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-                  />
-                </label>
+              {/* Avatar & Cover Image Controls */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gap: 12,
+                }}
+              >
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 14,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Avatar
+                      user={{
+                        ...profile,
+                        avatar: removeAvatar
+                          ? ''
+                          : avatarPreview || profile.avatar,
+                      }}
+                      size={44}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Profile Avatar</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {avatarFile
+                          ? avatarFile.name
+                          : removeAvatar
+                            ? 'Will be removed'
+                            : profile.avatar
+                              ? 'Custom photo set'
+                              : 'Using initials'}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', flex: 1 }}>
+                      <Camera size={14} strokeWidth={2.2} />
+                      <span>{avatarFile || (profile.avatar && !removeAvatar) ? 'Change' : 'Upload'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          setAvatarFile(file);
+                          if (file) setRemoveAvatar(false);
+                        }}
+                      />
+                    </label>
+                    {(avatarFile || (profile.avatar && !removeAvatar)) && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => {
+                          setAvatarFile(null);
+                          setRemoveAvatar(true);
+                        }}
+                        aria-label="Delete avatar in form"
+                      >
+                        <Trash2 size={14} strokeWidth={2.2} />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 14,
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div
+                      style={{
+                        width: 64,
+                        height: 44,
+                        borderRadius: 10,
+                        flexShrink: 0,
+                        border: '1px solid var(--border-subtle)',
+                        background: removeCoverImage
+                          ? 'var(--accent-gradient)'
+                          : coverPreview
+                            ? `url(${coverPreview}) center/cover no-repeat`
+                            : profile.coverImage
+                              ? `url(${resolveMediaUrl(profile.coverImage)}) center/cover no-repeat`
+                              : 'var(--accent-gradient)',
+                      }}
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>Cover Image</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {coverFile
+                          ? coverFile.name
+                          : removeCoverImage
+                            ? 'Will be removed'
+                            : profile.coverImage
+                              ? 'Custom cover set'
+                              : 'Default gradient'}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', flex: 1 }}>
+                      <Camera size={14} strokeWidth={2.2} />
+                      <span>{coverFile || (profile.coverImage && !removeCoverImage) ? 'Change' : 'Upload'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          setCoverFile(file);
+                          if (file) setRemoveCoverImage(false);
+                        }}
+                      />
+                    </label>
+                    {(coverFile || (profile.coverImage && !removeCoverImage)) && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => {
+                          setCoverFile(null);
+                          setRemoveCoverImage(true);
+                        }}
+                        aria-label="Delete cover image in form"
+                      >
+                        <Trash2 size={14} strokeWidth={2.2} />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div>
