@@ -47,8 +47,7 @@ npm run dev
 ```bash
 cd backend
 npm install
-# macOS/Linux: cp .env.example .env
-# Windows CMD: copy .env.example .env
+copy .env.example .env
 npm run dev
 ```
 
@@ -57,8 +56,7 @@ npm run dev
 ```bash
 cd frontend
 npm install
-# macOS/Linux: cp .env.example .env
-# Windows CMD: copy .env.example .env
+copy .env.example .env
 npm run dev
 ```
 
