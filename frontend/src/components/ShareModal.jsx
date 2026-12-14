@@ -37,12 +37,14 @@ export default function ShareModal({ post, onClose, onShared }) {
             borderBottom: '1px solid var(--border-subtle)',
           }}
         >
-          <h3 style={{ margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Repeat2 size={18} color="var(--accent)" />
+          <h3 style={{ margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="section-icon-badge section-icon-badge--sky" style={{ width: 32, height: 32, borderRadius: 10 }}>
+              <Repeat2 size={17} strokeWidth={2.2} />
+            </span>
             Share Post
           </h3>
-          <button type="button" className="btn-ghost" onClick={onClose} aria-label="Close">
-            <X size={20} />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={18} strokeWidth={2.2} />
           </button>
         </div>
 

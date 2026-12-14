@@ -212,6 +212,15 @@ export default function PostCard({
 
   return (
     <article className="card animate-in" style={{ padding: 18, marginBottom: 18 }}>
+      {post.sharedFrom && (
+        <div className="shared-origin-pill">
+          <Repeat2 size={13} strokeWidth={2.3} />
+          <span>
+            Shared from @{post.sharedFrom.author?.username || 'creator'}
+          </span>
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <Link
@@ -257,11 +266,11 @@ export default function PostCard({
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              className="btn-ghost"
+              className="icon-btn"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Post actions"
             >
-              <MoreHorizontal size={19} />
+              <MoreHorizontal size={18} strokeWidth={2.2} />
             </button>
 
             {menuOpen && (
@@ -452,47 +461,23 @@ export default function PostCard({
             <>
               <button
                 type="button"
+                className="carousel-nav-btn"
                 onClick={() =>
                   setMediaIdx((prev) => (prev - 1 + mediaList.length) % mediaList.length)
                 }
                 aria-label="Previous media"
-                style={{
-                  position: 'absolute',
-                  left: 10,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  border: 'none',
-                  background: 'rgba(0,0,0,0.62)',
-                  color: '#fff',
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
+                style={{ left: 10 }}
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft size={18} strokeWidth={2.3} />
               </button>
               <button
                 type="button"
+                className="carousel-nav-btn"
                 onClick={() => setMediaIdx((prev) => (prev + 1) % mediaList.length)}
                 aria-label="Next media"
-                style={{
-                  position: 'absolute',
-                  right: 10,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  border: 'none',
-                  background: 'rgba(0,0,0,0.62)',
-                  color: '#fff',
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
+                style={{ right: 10 }}
               >
-                <ChevronRight size={18} />
+                <ChevronRight size={18} strokeWidth={2.3} />
               </button>
 
               <div
@@ -609,22 +594,15 @@ export default function PostCard({
           borderTop: '1px solid var(--border-subtle)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative', flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn-ghost"
+            className={`action-pill action-pill--like ${isLiked ? 'is-active' : ''}`}
             onClick={handleToggleLike}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              color: isLiked ? 'var(--like-color)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '0.88rem',
-            }}
           >
             <Heart
-              size={19}
+              size={18}
+              strokeWidth={2.2}
               fill={isLiked ? 'var(--like-color)' : 'none'}
               color={isLiked ? 'var(--like-color)' : 'currentColor'}
             />
@@ -634,16 +612,11 @@ export default function PostCard({
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              className="btn-ghost"
+              className={`action-pill action-pill--react ${myReaction ? 'is-active' : ''}`}
               onClick={() => setReactionPickerOpen((p) => !p)}
               aria-label="React with emoji"
-              style={{
-                color: myReaction ? 'var(--accent)' : 'var(--text-secondary)',
-                fontWeight: 600,
-                fontSize: '0.9rem',
-              }}
             >
-              {myReaction ? <span>{myReaction}</span> : <SmilePlus size={18} />}
+              {myReaction ? <span>{myReaction}</span> : <SmilePlus size={18} strokeWidth={2.15} />}
             </button>
 
             {reactionPickerOpen && (
@@ -684,47 +657,32 @@ export default function PostCard({
 
           <button
             type="button"
-            className="btn-ghost"
+            className={`action-pill action-pill--comment ${showComments ? 'is-active' : ''}`}
             onClick={() => setShowComments((prev) => !prev)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              color: 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '0.88rem',
-            }}
           >
-            <MessageCircle size={19} />
+            <MessageCircle size={18} strokeWidth={2.15} />
             <span>{comments.length}</span>
           </button>
 
           <button
             type="button"
-            className="btn-ghost"
+            className="action-pill action-pill--share"
             onClick={() => setShareModalOpen(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              color: 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: '0.88rem',
-            }}
+            title="Share post"
           >
-            <Repeat2 size={19} />
+            <Repeat2 size={18} strokeWidth={2.15} />
             <span>{shareCount}</span>
           </button>
         </div>
 
         <button
           type="button"
-          className="btn-ghost"
+          className={`action-pill action-pill--save ${isSaved ? 'is-active' : ''}`}
           onClick={handleToggleSave}
           aria-label={isSaved ? 'Remove bookmark' : 'Save post'}
-          style={{ color: isSaved ? 'var(--accent)' : 'var(--text-secondary)' }}
+          style={{ padding: '7px 10px' }}
         >
-          <Bookmark size={19} fill={isSaved ? 'var(--accent)' : 'none'} />
+          <Bookmark size={18} strokeWidth={2.15} fill={isSaved ? 'var(--accent)' : 'none'} />
         </button>
       </div>
 

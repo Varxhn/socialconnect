@@ -3,6 +3,7 @@ const {
   getFeedPosts,
   getTrendingTags,
   getUserPosts,
+  getMySharedPosts,
   getPostById,
   createPost,
   updatePost,
@@ -23,6 +24,7 @@ const router = express.Router();
 
 router.get('/', optionalAuth, getFeedPosts);
 router.get('/trending/tags', publicCache(60, 300), getTrendingTags);
+router.get('/shared', protect, getMySharedPosts);
 router.get('/user/:identifier', optionalAuth, getUserPosts);
 router.get('/:id', optionalAuth, getPostById);
 

@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
   Compass,
+  Repeat2,
   Bell,
   MessageCircle,
   User,
@@ -55,6 +56,7 @@ export default function MainLayout() {
   const navItems = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/explore', label: 'Explore', icon: Compass },
+    { to: '/shared', label: 'Shared', icon: Repeat2 },
     { to: '/notifications', label: 'Notifications', icon: Bell, badge: unreadNotifs },
     { to: '/messages', label: 'Messages', icon: MessageCircle, badge: unreadMsgs },
     { to: `/profile/${user?.username}`, label: 'Profile', icon: User },
@@ -66,36 +68,36 @@ export default function MainLayout() {
       <header className="mobile-topbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="brand-logo" style={{ width: 32, height: 32, borderRadius: 10 }}>
-            <Sparkles size={17} />
+            <Sparkles size={17} strokeWidth={2.2} />
           </div>
           <span style={{ fontWeight: 800, fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
             SocialConnect
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             type="button"
-            className="btn-ghost"
+            className="icon-btn"
             onClick={() => setComposerOpen(true)}
             aria-label="Create post"
           >
-            <PlusSquare size={21} />
+            <PlusSquare size={18} strokeWidth={2.15} />
           </button>
           <button
             type="button"
-            className="btn-ghost"
+            className="icon-btn"
             onClick={toggleTheme}
             aria-label="Toggle theme"
           >
-            {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+            {theme === 'dark' ? <Sun size={18} strokeWidth={2.15} /> : <Moon size={18} strokeWidth={2.15} />}
           </button>
           <button
             type="button"
-            className="btn-ghost"
+            className="icon-btn"
             onClick={handleLogout}
             aria-label="Logout"
           >
-            <LogOut size={20} />
+            <LogOut size={18} strokeWidth={2.15} />
           </button>
         </div>
       </header>
@@ -130,7 +132,9 @@ export default function MainLayout() {
                     onFocus={() => prefetchRoute(item.to, user?.username)}
                     className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   >
-                    <Icon size={21} />
+                    <span className="nav-icon-wrap">
+                      <Icon size={18} strokeWidth={2.15} />
+                    </span>
                     <span className="nav-label">{item.label}</span>
                     {item.badge > 0 && (
                       <span className="nav-badge">{item.badge > 99 ? '99+' : item.badge}</span>
@@ -160,7 +164,9 @@ export default function MainLayout() {
               onMouseEnter={() => prefetchRouteChunk('commandPalette')}
               onClick={() => setPaletteOpen(true)}
             >
-              <Search size={20} />
+              <span className="nav-icon-wrap">
+                <Search size={17} strokeWidth={2.15} />
+              </span>
               <span className="nav-label">Quick Jump</span>
               <span
                 className="nav-label"
@@ -178,7 +184,13 @@ export default function MainLayout() {
             </button>
 
             <button type="button" className="nav-item" onClick={toggleTheme}>
-              {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+              <span className="nav-icon-wrap">
+                {theme === 'dark' ? (
+                  <Sun size={17} strokeWidth={2.15} />
+                ) : (
+                  <Moon size={17} strokeWidth={2.15} />
+                )}
+              </span>
               <span className="nav-label">
                 {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
               </span>
@@ -219,12 +231,12 @@ export default function MainLayout() {
               </NavLink>
               <button
                 type="button"
-                className="btn-ghost"
+                className="icon-btn"
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label="Sign out"
               >
-                <LogOut size={17} />
+                <LogOut size={16} strokeWidth={2.15} />
               </button>
             </div>
           </div>
@@ -250,10 +262,12 @@ export default function MainLayout() {
               end={item.end}
               onTouchStart={() => prefetchRoute(item.to, user?.username)}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-              style={{ width: 'auto', padding: 10 }}
+              style={{ width: 'auto', padding: 4 }}
               aria-label={item.label}
             >
-              <Icon size={22} />
+              <span className="nav-icon-wrap" style={{ width: 34, height: 34, borderRadius: 10 }}>
+                <Icon size={18} strokeWidth={2.15} />
+              </span>
               {item.badge > 0 && (
                 <span className="nav-badge" style={{ top: 2, right: 2 }}>
                   {item.badge > 9 ? '9+' : item.badge}

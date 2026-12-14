@@ -111,6 +111,7 @@ async function getUserPosts(req, res, next) {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 12, 1), 30);
     const skip = (page - 1) * limit;
+    const type = typeof req.query.type === 'string' ? req.query.type.toLowerCase() : 'all';
 
     const userQuery = mongoose.Types.ObjectId.isValid(identifier)
       ? { _id: identifier }
@@ -121,13 +122,68 @@ async function getUserPosts(req, res, next) {
       return res.status(404).json({ message: 'User not found.' });
     }
 
+    const filter = { author: targetUser._id };
+    if (type === 'shared') {
+      filter.sharedFrom = { $ne: null };
+    } else if (type === 'original') {
+      filter.sharedFrom = null;
+    }
+
     const [posts, total] = await Promise.all([
-      Post.find({ author: targetUser._id })
+      Post.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .populate(POST_POPULATE),
-      Post.countDocuments({ author: targetUser._id }),
+      Post.countDocuments(filter),
+    ]);
+
+    return res.json({
+      posts,
+      pagination: {
+        page,
+        limit,
+        total,
+        hasMore: skip + posts.length < total,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMySharedPosts(req, res, next) {
+  try {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 30);
+    const skip = (page - 1) * limit;
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const filterMode = typeof req.query.filter === 'string' ? req.query.filter : 'all';
+
+    const query = {
+      author: req.user._id,
+      sharedFrom: { $ne: null },
+    };
+
+    if (filterMode === 'commentary') {
+      query.caption = { $ne: '' };
+    }
+
+    if (search) {
+      const safeRegex = escapeRegex(search);
+      query.$or = [
+        { caption: { $regex: safeRegex, $options: 'i' } },
+        { tags: { $regex: safeRegex, $options: 'i' } },
+      ];
+    }
+
+    const [posts, total] = await Promise.all([
+      Post.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate(POST_POPULATE),
+      Post.countDocuments(query),
     ]);
 
     return res.json({
@@ -580,6 +636,7 @@ module.exports = {
   getFeedPosts,
   getTrendingTags,
   getUserPosts,
+  getMySharedPosts,
   getPostById,
   createPost,
   updatePost,

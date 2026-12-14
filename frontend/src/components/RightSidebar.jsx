@@ -79,8 +79,10 @@ export default function RightSidebar() {
 
       {/* Suggested Creators */}
       <div className="card" style={{ padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <Sparkles size={17} color="var(--accent)" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div className="section-icon-badge" style={{ width: 32, height: 32, borderRadius: 10 }}>
+            <Sparkles size={16} strokeWidth={2.2} />
+          </div>
           <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700 }}>Who to follow</h3>
         </div>
 
@@ -136,8 +138,10 @@ export default function RightSidebar() {
 
       {/* Trending Hashtags */}
       <div className="card" style={{ padding: 18 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <TrendingUp size={17} color="var(--accent)" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <div className="section-icon-badge section-icon-badge--emerald" style={{ width: 32, height: 32, borderRadius: 10 }}>
+            <TrendingUp size={16} strokeWidth={2.2} />
+          </div>
           <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700 }}>Trending Topics</h3>
         </div>
 

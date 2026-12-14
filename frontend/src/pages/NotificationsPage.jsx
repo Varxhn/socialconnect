@@ -16,11 +16,11 @@ import Avatar from '../components/Avatar';
 import { formatTimeAgo } from '../hooks/useTimeAgo';
 
 const TYPE_META = {
-  like: { icon: Heart, color: 'var(--like-color)' },
-  comment: { icon: MessageCircle, color: 'var(--accent)' },
-  follow: { icon: UserPlus, color: 'var(--success)' },
-  share: { icon: Repeat2, color: '#38bdf8' },
-  message: { icon: Mail, color: '#f59e0b' },
+  like: { icon: Heart, badgeClass: 'section-icon-badge--rose' },
+  comment: { icon: MessageCircle, badgeClass: '' },
+  follow: { icon: UserPlus, badgeClass: 'section-icon-badge--emerald' },
+  share: { icon: Repeat2, badgeClass: 'section-icon-badge--sky' },
+  message: { icon: Mail, badgeClass: 'section-icon-badge--amber' },
 };
 
 export default function NotificationsPage() {
@@ -103,8 +103,10 @@ export default function NotificationsPage() {
           gap: 12,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Bell size={20} color="var(--accent)" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="section-icon-badge">
+            <Bell size={19} strokeWidth={2.2} />
+          </div>
           <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Notifications</h2>
         </div>
 
@@ -156,20 +158,18 @@ export default function NotificationsPage() {
                 <div style={{ position: 'relative' }}>
                   <Avatar user={notif.sender} size={42} />
                   <span
+                    className={`section-icon-badge ${meta.badgeClass}`}
                     style={{
                       position: 'absolute',
-                      right: -3,
-                      bottom: -3,
-                      width: 20,
-                      height: 20,
+                      right: -4,
+                      bottom: -4,
+                      width: 22,
+                      height: 22,
                       borderRadius: '50%',
-                      background: 'var(--bg-secondary)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      border: '1px solid var(--border-subtle)',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
                     }}
                   >
-                    <Icon size={11} color={meta.color} />
+                    <Icon size={11} strokeWidth={2.4} />
                   </span>
                 </div>
 

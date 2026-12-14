@@ -14,6 +14,7 @@ const RegisterPage = lazy(routeImporters.register);
 const ForgotPasswordPage = lazy(routeImporters.forgotPassword);
 const HomePage = lazy(routeImporters.home);
 const ExplorePage = lazy(routeImporters.explore);
+const SharedPostsPage = lazy(routeImporters.shared);
 const NotificationsPage = lazy(routeImporters.notifications);
 const MessagesPage = lazy(routeImporters.messages);
 const ProfilePage = lazy(routeImporters.profile);
@@ -42,6 +43,7 @@ export default function App() {
                   >
                     <Route index element={<HomePage />} />
                     <Route path="explore" element={<ExplorePage />} />
+                    <Route path="shared" element={<SharedPostsPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="messages" element={<MessagesPage />} />
                     <Route path="profile/:username" element={<ProfilePage />} />

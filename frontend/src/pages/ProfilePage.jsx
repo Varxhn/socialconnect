@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   MapPin,
   Link as LinkIcon,
@@ -10,6 +10,8 @@ import {
   UserCheck,
   BadgeCheck,
   Bookmark,
+  Repeat2,
+  FileText,
   Grid,
   List,
   X,
@@ -27,16 +29,21 @@ const PostModal = lazy(routeImporters.postModal);
 
 export default function ProfilePage() {
   const { username } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user: currentUser, refreshUser, setUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [sharedPosts, setSharedPosts] = useState([]);
   const [savedPosts, setSavedPosts] = useState([]);
   const [isFollowing, setIsFollowing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('posts');
+  const initialTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(
+    ['posts', 'shared', 'saved'].includes(initialTab) ? initialTab : 'posts'
+  );
   const [viewLayout, setViewLayout] = useState('list');
   const [editingPost, setEditingPost] = useState(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -62,13 +69,15 @@ export default function ProfilePage() {
     if (!target) return;
     setLoading(true);
     try {
-      const [profRes, postsRes] = await Promise.all([
+      const [profRes, postsRes, sharedRes] = await Promise.all([
         api.get(`/users/${target}`),
-        api.get(`/posts/user/${target}`),
+        api.get(`/posts/user/${target}`, { params: { type: 'original', limit: 30 } }),
+        api.get(`/posts/user/${target}`, { params: { type: 'shared', limit: 30 } }),
       ]);
       setProfile(profRes.data.user);
       setIsFollowing(Boolean(profRes.data.isFollowing));
       setPosts(postsRes.data.posts || []);
+      setSharedPosts(sharedRes.data.posts || []);
 
       if (currentUser && profRes.data.user._id === currentUser._id) {
         const savedRes = await api.get('/users/saved');
@@ -86,8 +95,20 @@ export default function ProfilePage() {
 
   useEffect(() => {
     loadProfile();
-    setActiveTab('posts');
   }, [loadProfile]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'shared') setActiveTab('shared');
+    else if (tabParam === 'saved' && isOwnProfile) setActiveTab('saved');
+    else if (!tabParam) setActiveTab('posts');
+  }, [username, searchParams, isOwnProfile]);
+
+  const handleSelectTab = (tab) => {
+    setActiveTab(tab);
+    if (tab === 'posts') setSearchParams({}, { replace: true });
+    else setSearchParams({ tab }, { replace: true });
+  };
 
   const openEditProfile = () => {
     setEditForm({
@@ -205,7 +226,26 @@ export default function ProfilePage() {
     );
   }
 
-  const displayedPosts = activeTab === 'saved' ? savedPosts : posts;
+  const displayedPosts =
+    activeTab === 'saved'
+      ? savedPosts
+      : activeTab === 'shared'
+        ? sharedPosts
+        : posts;
+
+  const handlePostDeleted = (id) => {
+    setPosts((prev) => prev.filter((item) => item._id !== id));
+    setSharedPosts((prev) => prev.filter((item) => item._id !== id));
+    setSavedPosts((prev) => prev.filter((item) => item._id !== id));
+  };
+
+  const handlePostUpdated = (updated) => {
+    const applyUpdate = (list) =>
+      list.map((item) => (item._id === updated._id ? updated : item));
+    setPosts(applyUpdate);
+    setSharedPosts(applyUpdate);
+    setSavedPosts(applyUpdate);
+  };
 
   return (
     <div style={{ maxWidth: 740, margin: '0 auto' }}>
@@ -341,15 +381,40 @@ export default function ProfilePage() {
             style={{
               display: 'flex',
               gap: 24,
+              flexWrap: 'wrap',
               marginTop: 16,
               paddingTop: 14,
               borderTop: '1px solid var(--border-subtle)',
             }}
           >
-            <div>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('posts')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'inherit',
+                fontSize: '0.96rem',
+              }}
+            >
               <strong>{posts.length}</strong>{' '}
               <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Posts</span>
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('shared')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'inherit',
+                fontSize: '0.96rem',
+              }}
+            >
+              <strong>{sharedPosts.length}</strong>{' '}
+              <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Shared</span>
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -400,24 +465,34 @@ export default function ProfilePage() {
           justifyContent: 'space-between',
           marginBottom: 16,
           gap: 12,
+          flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
             className={`btn btn-sm ${activeTab === 'posts' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setActiveTab('posts')}
+            onClick={() => handleSelectTab('posts')}
           >
-            Posts ({posts.length})
+            <FileText size={14} strokeWidth={2.2} />
+            <span>Posts ({posts.length})</span>
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'shared' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => handleSelectTab('shared')}
+          >
+            <Repeat2 size={14} strokeWidth={2.2} />
+            <span>Shared ({sharedPosts.length})</span>
           </button>
           {isOwnProfile && (
             <button
               type="button"
               className={`btn btn-sm ${activeTab === 'saved' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setActiveTab('saved')}
+              onClick={() => handleSelectTab('saved')}
             >
-              <Bookmark size={14} />
-              Saved ({savedPosts.length})
+              <Bookmark size={14} strokeWidth={2.2} />
+              <span>Saved ({savedPosts.length})</span>
             </button>
           )}
         </div>
@@ -425,19 +500,19 @@ export default function ProfilePage() {
         <div style={{ display: 'flex', gap: 6 }}>
           <button
             type="button"
-            className={`btn btn-sm ${viewLayout === 'list' ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm icon-toggle-btn ${viewLayout === 'list' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewLayout('list')}
             aria-label="List view"
           >
-            <List size={15} />
+            <List size={15} strokeWidth={2.2} />
           </button>
           <button
             type="button"
-            className={`btn btn-sm ${viewLayout === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
+            className={`btn btn-sm icon-toggle-btn ${viewLayout === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewLayout('grid')}
             aria-label="Grid gallery view"
           >
-            <Grid size={15} />
+            <Grid size={15} strokeWidth={2.2} />
           </button>
         </div>
       </div>
@@ -445,7 +520,13 @@ export default function ProfilePage() {
       {/* Posts Display */}
       {displayedPosts.length === 0 ? (
         <div className="card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
-          {activeTab === 'saved' ? 'No saved posts yet.' : 'No posts published yet.'}
+          {activeTab === 'saved'
+            ? 'No saved posts yet.'
+            : activeTab === 'shared'
+              ? isOwnProfile
+                ? 'You have not shared any posts yet. Tap Share on any post to repost it here.'
+                : 'No shared posts yet.'
+              : 'No posts published yet.'}
         </div>
       ) : viewLayout === 'grid' ? (
         <div
@@ -455,50 +536,60 @@ export default function ProfilePage() {
             gap: 12,
           }}
         >
-          {displayedPosts.map((post) => (
-            <Link
-              key={post._id}
-              to={`/posts/${post._id}`}
-              className="card"
-              style={{
-                height: 220,
-                overflow: 'hidden',
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: post.media?.length ? 0 : 16,
-                background: 'var(--bg-elevated)',
-              }}
-            >
-              {post.media?.[0] ? (
-                post.media[0].type === 'video' ? (
-                  <video
-                    src={resolveMediaUrl(post.media[0].url)}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
+          {displayedPosts.map((post) => {
+            const thumb = post.media?.[0] || post.sharedFrom?.media?.[0];
+            const fallbackCaption = post.caption || post.sharedFrom?.caption || 'Shared post';
+            return (
+              <Link
+                key={post._id}
+                to={`/posts/${post._id}`}
+                className="card"
+                style={{
+                  height: 220,
+                  overflow: 'hidden',
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: thumb ? 0 : 16,
+                  background: 'var(--bg-elevated)',
+                }}
+              >
+                {post.sharedFrom && (
+                  <span className="grid-shared-badge" title="Shared post">
+                    <Repeat2 size={12} strokeWidth={2.3} />
+                    <span>Shared</span>
+                  </span>
+                )}
+                {thumb ? (
+                  thumb.type === 'video' ? (
+                    <video
+                      src={resolveMediaUrl(thumb.url)}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    <img
+                      src={resolveMediaUrl(thumb.url)}
+                      alt="Post thumbnail"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  )
                 ) : (
-                  <img
-                    src={resolveMediaUrl(post.media[0].url)}
-                    alt="Post thumbnail"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                )
-              ) : (
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: '0.88rem',
-                    color: 'var(--text-secondary)',
-                    textAlign: 'center',
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {post.caption.slice(0, 120)}
-                </p>
-              )}
-            </Link>
-          ))}
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '0.88rem',
+                      color: 'var(--text-secondary)',
+                      textAlign: 'center',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {fallbackCaption.slice(0, 120)}
+                  </p>
+                )}
+              </Link>
+            );
+          })}
         </div>
       ) : (
         displayedPosts.map((post) => (
@@ -506,12 +597,13 @@ export default function ProfilePage() {
             key={post._id}
             post={post}
             onEdit={(p) => setEditingPost(p)}
-            onDeleted={(id) => setPosts((prev) => prev.filter((item) => item._id !== id))}
-            onUpdated={(updated) =>
-              setPosts((prev) =>
-                prev.map((item) => (item._id === updated._id ? updated : item))
-              )
-            }
+            onDeleted={handlePostDeleted}
+            onUpdated={handlePostUpdated}
+            onSharedCreated={(newPost) => {
+              if (isOwnProfile) {
+                setSharedPosts((prev) => [newPost, ...prev]);
+              }
+            }}
           />
         ))
       )}
@@ -695,11 +787,7 @@ export default function ProfilePage() {
             isOpen={Boolean(editingPost)}
             postToEdit={editingPost}
             onClose={() => setEditingPost(null)}
-            onSaved={(updatedPost) =>
-              setPosts((prev) =>
-                prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
-              )
-            }
+            onSaved={handlePostUpdated}
           />
         )}
       </Suspense>

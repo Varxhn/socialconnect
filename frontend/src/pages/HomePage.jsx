@@ -110,7 +110,7 @@ export default function HomePage() {
             style={{ borderRadius: 12 }}
             onClick={() => setMode('following')}
           >
-            <Users size={16} />
+            <Users size={16} strokeWidth={2.2} />
             <span>Following</span>
           </button>
           <button
@@ -119,7 +119,7 @@ export default function HomePage() {
             style={{ borderRadius: 12 }}
             onClick={() => setMode('all')}
           >
-            <Compass size={16} />
+            <Compass size={16} strokeWidth={2.2} />
             <span>For You</span>
           </button>
         </div>

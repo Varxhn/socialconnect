@@ -195,6 +195,20 @@ test('Post CRUD, likes, comments, share, and bookmark persistence', async () => 
   assert.equal(share.status, 200);
   assert.equal(share.data.shareCount, 1);
 
+  const myShared = await apiReq('/posts/shared', {
+    token: arjunToken,
+  });
+  assert.equal(myShared.status, 200);
+  assert.equal(myShared.data.posts.length, 1);
+  assert.equal(myShared.data.posts[0].caption, 'Sharing this!');
+  assert.equal(myShared.data.posts[0].sharedFrom._id, createdPostId);
+
+  const userShared = await apiReq('/posts/user/bob.singh?type=shared', {
+    token: mayaToken,
+  });
+  assert.equal(userShared.status, 200);
+  assert.equal(userShared.data.posts.length, 1);
+
   const save = await apiReq(`/posts/${createdPostId}/save`, {
     method: 'POST',
     token: arjunToken,

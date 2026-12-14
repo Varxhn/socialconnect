@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Hash, UserPlus, Check, X } from 'lucide-react';
+import { Search, Hash, UserPlus, Check, X, Compass } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -98,9 +98,14 @@ export default function ExplorePage() {
   return (
     <div style={{ maxWidth: 720, margin: '0 auto' }}>
       <div className="card" style={{ padding: 18, marginBottom: 18 }}>
-        <h2 style={{ margin: '0 0 14px', fontSize: '1.25rem', fontWeight: 800 }}>
-          Explore Community
-        </h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+          <div className="section-icon-badge">
+            <Compass size={20} strokeWidth={2.2} />
+          </div>
+          <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
+            Explore Community
+          </h2>
+        </div>
 
         <form onSubmit={handleSearch} style={{ display: 'flex', gap: 10 }}>
           <div style={{ position: 'relative', flex: 1 }}>
