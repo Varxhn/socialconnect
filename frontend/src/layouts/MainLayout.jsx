@@ -5,6 +5,7 @@ import {
   Compass,
   Repeat2,
   Bell,
+  BellRing,
   MessageCircle,
   User,
   PlusSquare,
@@ -47,6 +48,18 @@ export default function MainLayout() {
   const isMessagesPage = location.pathname.startsWith('/messages');
   const unreadNotifs = socketCtx?.unreadNotifications || 0;
   const unreadMsgs = socketCtx?.unreadMessages || 0;
+  const browserNotifPermission = socketCtx?.browserNotifPermission || 'unsupported';
+  const requestBrowserNotifPermission = socketCtx?.requestBrowserNotifPermission;
+
+  useEffect(() => {
+    const onCustomNav = (e) => {
+      if (typeof e.detail === 'string' && e.detail.startsWith('/')) {
+        navigate(e.detail);
+      }
+    };
+    window.addEventListener('sc:navigate', onCustomNav);
+    return () => window.removeEventListener('sc:navigate', onCustomNav);
+  }, [navigate]);
 
   const handleLogout = async () => {
     await logout();
@@ -195,6 +208,27 @@ export default function MainLayout() {
                 {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
               </span>
             </button>
+
+            {browserNotifPermission === 'default' && (
+              <button
+                type="button"
+                className="nav-item"
+                onClick={() => requestBrowserNotifPermission?.()}
+                title="Enable desktop popup notifications"
+              >
+                <span
+                  className="nav-icon-wrap"
+                  style={{
+                    background: 'var(--accent-soft)',
+                    borderColor: 'rgba(124, 92, 255, 0.28)',
+                    color: 'var(--accent)',
+                  }}
+                >
+                  <BellRing size={17} strokeWidth={2.15} />
+                </span>
+                <span className="nav-label">Enable Alerts</span>
+              </button>
+            )}
 
             <div
               className="card"

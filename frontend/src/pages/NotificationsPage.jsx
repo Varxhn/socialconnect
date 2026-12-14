@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
+  BellRing,
+  BellOff,
   Heart,
   MessageCircle,
   UserPlus,
   Repeat2,
   Mail,
   CheckCheck,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
 import { useSocket } from '../context/SocketContext';
@@ -23,44 +26,66 @@ const TYPE_META = {
   message: { icon: Mail, badgeClass: 'section-icon-badge--amber' },
 };
 
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'unread', label: 'Unread' },
+  { id: 'social', label: 'Activity' },
+  { id: 'message', label: 'Messages' },
+];
+
 export default function NotificationsPage() {
-  const { socket, setUnreadNotifications } = useSocket() || {};
+  const {
+    notifications: liveNotifications = [],
+    setNotifications: setLiveNotifications,
+    unreadNotifications = 0,
+    setUnreadNotifications,
+    browserNotifPermission = 'unsupported',
+    requestBrowserNotifPermission,
+  } = useSocket() || {};
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [notifications, setNotifications] = useState(liveNotifications);
+  const [loading, setLoading] = useState(liveNotifications.length === 0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeFilter, setActiveFilter] = useState('all');
 
-  const loadNotifications = async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get('/notifications');
-      setNotifications(data.notifications || []);
-      setUnreadNotifications?.(data.unreadCount || 0);
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (liveNotifications.length > 0) {
+      setNotifications(liveNotifications);
     }
-  };
+  }, [liveNotifications]);
+
+  const loadNotifications = useCallback(
+    async ({ silent = false } = {}) => {
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      try {
+        const { data } = await api.get('/notifications', { skipCache: true });
+        const list = data.notifications || [];
+        setNotifications(list);
+        setLiveNotifications?.(list);
+        setUnreadNotifications?.(data.unreadCount || 0);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [setLiveNotifications, setUnreadNotifications, showToast]
+  );
 
   useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  useEffect(() => {
-    if (!socket) return;
-    const onNew = (notif) => {
-      setNotifications((prev) => [notif, ...prev]);
-    };
-    socket.on('notification:new', onNew);
-    return () => socket.off('notification:new', onNew);
-  }, [socket]);
+    loadNotifications({ silent: liveNotifications.length > 0 });
+  }, [loadNotifications]);
 
   const handleMarkAllRead = async () => {
     try {
       await api.patch('/notifications/read-all');
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      const next = notifications.map((n) => ({ ...n, isRead: true }));
+      setNotifications(next);
+      setLiveNotifications?.(next);
       setUnreadNotifications?.(0);
       showToast('All notifications marked as read', 'success');
     } catch (err) {
@@ -72,9 +97,11 @@ export default function NotificationsPage() {
     if (!notif.isRead) {
       try {
         await api.patch(`/notifications/${notif._id}/read`);
-        setNotifications((prev) =>
-          prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n))
+        const next = notifications.map((n) =>
+          n._id === notif._id ? { ...n, isRead: true } : n
         );
+        setNotifications(next);
+        setLiveNotifications?.(next);
         setUnreadNotifications?.((c) => Math.max(0, c - 1));
       } catch (_) {
         // ignore
@@ -90,6 +117,19 @@ export default function NotificationsPage() {
     }
   };
 
+  const filteredNotifications = useMemo(() => {
+    if (activeFilter === 'unread') {
+      return notifications.filter((n) => !n.isRead);
+    }
+    if (activeFilter === 'social') {
+      return notifications.filter((n) => n.type !== 'message');
+    }
+    if (activeFilter === 'message') {
+      return notifications.filter((n) => n.type === 'message');
+    }
+    return notifications;
+  }, [notifications, activeFilter]);
+
   return (
     <div style={{ maxWidth: 660, margin: '0 auto' }}>
       <div
@@ -98,27 +138,125 @@ export default function NotificationsPage() {
           padding: 18,
           marginBottom: 16,
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
+          flexDirection: 'column',
+          gap: 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="section-icon-badge">
-            <Bell size={19} strokeWidth={2.2} />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="section-icon-badge">
+              <Bell size={19} strokeWidth={2.2} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>
+                  Notifications
+                </h2>
+                {unreadNotifications > 0 && (
+                  <span className="count-pill">{unreadNotifications} unread</span>
+                )}
+              </div>
+              <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                Likes, comments, follows, shares, and direct messages
+              </p>
+            </div>
           </div>
-          <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Notifications</h2>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {browserNotifPermission === 'default' && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => requestBrowserNotifPermission?.()}
+              >
+                <BellRing size={15} strokeWidth={2.2} />
+                <span>Enable Desktop Alerts</span>
+              </button>
+            )}
+            {browserNotifPermission === 'granted' && (
+              <span
+                className="count-pill"
+                style={{
+                  background: 'rgba(34, 197, 94, 0.14)',
+                  borderColor: 'rgba(34, 197, 94, 0.28)',
+                  color: 'var(--success)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '5px 10px',
+                }}
+              >
+                <BellRing size={13} strokeWidth={2.2} />
+                <span>Desktop Alerts On</span>
+              </span>
+            )}
+            {browserNotifPermission === 'denied' && (
+              <span
+                className="count-pill"
+                style={{
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  borderColor: 'rgba(239, 68, 68, 0.26)',
+                  color: 'var(--danger)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '5px 10px',
+                }}
+                title="Allow notifications in your browser's site settings"
+              >
+                <BellOff size={13} strokeWidth={2.2} />
+                <span>Alerts Blocked in Browser</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => loadNotifications({ silent: true })}
+              aria-label="Refresh notifications"
+              title="Refresh"
+              disabled={refreshing}
+            >
+              <RefreshCw
+                size={15}
+                strokeWidth={2.2}
+                style={refreshing ? { opacity: 0.6 } : undefined}
+              />
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleMarkAllRead}
+              disabled={notifications.every((n) => n.isRead)}
+            >
+              <CheckCheck size={15} strokeWidth={2.2} />
+              <span>Mark all read</span>
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={handleMarkAllRead}
-          disabled={notifications.every((n) => n.isRead)}
-        >
-          <CheckCheck size={15} />
-          <span>Mark all read</span>
-        </button>
+        {/* Category Filter Tabs */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`btn btn-sm ${activeFilter === f.id ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setActiveFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="card" style={{ overflow: 'hidden' }}>
@@ -128,12 +266,14 @@ export default function NotificationsPage() {
               <div key={i} className="skeleton" style={{ height: 58, borderRadius: 12 }} />
             ))}
           </div>
-        ) : notifications.length === 0 ? (
+        ) : filteredNotifications.length === 0 ? (
           <div style={{ padding: 42, textAlign: 'center', color: 'var(--text-muted)' }}>
-            No notifications yet. When people interact with your posts or follow you, updates appear here in real time.
+            {activeFilter === 'unread'
+              ? 'You are all caught up — no unread notifications.'
+              : 'No notifications yet. When people interact with your posts, message you, or follow you, updates appear here automatically.'}
           </div>
         ) : (
-          notifications.map((notif) => {
+          filteredNotifications.map((notif) => {
             const meta = TYPE_META[notif.type] || TYPE_META.like;
             const Icon = meta.icon;
             return (

@@ -47,7 +47,7 @@ export default function MessagesPage() {
   const loadConversations = useCallback(async () => {
     setLoadingConvos(true);
     try {
-      const { data } = await api.get('/messages/conversations');
+      const { data } = await api.get('/messages/conversations', { skipCache: true });
       const list = data.conversations || [];
       setConversations(list);
       const paramId = searchParams.get('conversation');
@@ -73,7 +73,7 @@ export default function MessagesPage() {
       setLoadingMsgs(true);
       setTypingUserId('');
       try {
-        const { data } = await api.get(`/messages/${convoId}`);
+        const { data } = await api.get(`/messages/${convoId}`, { skipCache: true });
         setMessages(data.messages || []);
         setConversations((prev) =>
           prev.map((c) =>
@@ -135,18 +135,28 @@ export default function MessagesPage() {
 
   // Serverless polling fallback when Socket.IO is unavailable (e.g. single-project Vercel)
   useEffect(() => {
-    if (socket || !activeConvoId || !user?._id) return;
+    if (socket || !user?._id) return;
     const interval = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return;
       try {
-        const { data } = await api.get(`/messages/${activeConvoId}`, { skipCache: true });
-        setMessages(data.messages || []);
+        const convosPromise = api.get('/messages/conversations', { skipCache: true });
+        const msgsPromise = activeConvoId
+          ? api.get(`/messages/${activeConvoId}`, { skipCache: true })
+          : Promise.resolve(null);
+        const [convosRes, msgsRes] = await Promise.all([convosPromise, msgsPromise]);
+        if (convosRes?.data?.conversations) {
+          setConversations(convosRes.data.conversations);
+        }
+        if (msgsRes?.data?.messages) {
+          setMessages(msgsRes.data.messages);
+        }
+        syncUnreadCounts?.();
       } catch (_) {
         // ignore transient polling failures
       }
-    }, 8000);
+    }, 5000);
     return () => window.clearInterval(interval);
-  }, [socket, activeConvoId, user?._id]);
+  }, [socket, activeConvoId, user?._id, syncUnreadCounts]);
 
   const handleTypingChange = (val) => {
     setText(val);

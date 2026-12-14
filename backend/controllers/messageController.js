@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { uploadMediaFile } = require('../config/cloudinary');
 const { emitToUser } = require('../config/socket');
@@ -98,6 +99,21 @@ async function getMessages(req, res, next) {
 
     conversation.unreadCounts.set(req.user._id.toString(), 0);
     await conversation.save();
+
+    const partnerId = conversation.participants.find(
+      (id) => id.toString() !== req.user._id.toString()
+    );
+    if (partnerId) {
+      await Notification.updateMany(
+        {
+          recipient: req.user._id,
+          sender: partnerId,
+          type: 'message',
+          isRead: false,
+        },
+        { isRead: true }
+      );
+    }
 
     return res.json({ messages });
   } catch (err) {
@@ -246,6 +262,21 @@ async function markConversationRead(req, res, next) {
 
     conversation.unreadCounts.set(req.user._id.toString(), 0);
     await conversation.save();
+
+    const partnerId = conversation.participants.find(
+      (id) => id.toString() !== req.user._id.toString()
+    );
+    if (partnerId) {
+      await Notification.updateMany(
+        {
+          recipient: req.user._id,
+          sender: partnerId,
+          type: 'message',
+          isRead: false,
+        },
+        { isRead: true }
+      );
+    }
 
     return res.json({ message: 'Conversation marked as read.' });
   } catch (err) {

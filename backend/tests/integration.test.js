@@ -276,6 +276,9 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
   const notifs = await apiReq('/notifications', { token: arjunToken });
   assert.equal(notifs.status, 200);
   assert.ok(notifs.data.notifications.length >= 1);
+  const messageNotifs = notifs.data.notifications.filter((n) => n.type === 'message');
+  assert.ok(messageNotifs.length >= 1);
+  assert.equal(messageNotifs.every((n) => n.isRead === true), true);
 
   const readAll = await apiReq('/notifications/read-all', {
     method: 'PATCH',
