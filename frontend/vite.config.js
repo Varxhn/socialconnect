@@ -5,9 +5,34 @@ function no304DevPlugin() {
   return {
     name: 'no-304-dev',
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
+      server.middlewares.use((req, res, next) => {
         delete req.headers['if-none-match'];
         delete req.headers['if-modified-since'];
+
+        const origSetHeader = res.setHeader.bind(res);
+        res.setHeader = (name, value) => {
+          const lower = String(name).toLowerCase();
+          if (lower === 'etag' || lower === 'last-modified') {
+            return res;
+          }
+          if (lower === 'cache-control') {
+            return origSetHeader(name, 'no-store');
+          }
+          return origSetHeader(name, value);
+        };
+
+        const origWriteHead = res.writeHead.bind(res);
+        res.writeHead = (statusCode, statusMessage, headers) => {
+          const code = statusCode === 304 ? 200 : statusCode;
+          res.removeHeader('etag');
+          res.removeHeader('last-modified');
+          origSetHeader('Cache-Control', 'no-store');
+          if (typeof statusMessage === 'object' && statusMessage !== null) {
+            return origWriteHead(code, statusMessage);
+          }
+          return origWriteHead(code, statusMessage, headers);
+        };
+
         next();
       });
     },
@@ -38,6 +63,9 @@ export default defineConfig({
   server: {
     host: 'localhost',
     port: 5173,
+    headers: {
+      'Cache-Control': 'no-store',
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:5000',
