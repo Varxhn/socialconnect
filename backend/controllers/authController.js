@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { sendPasswordResetEmail } = require('../config/mailer');
 
 function signToken(userId) {
   return jwt.sign(
@@ -154,11 +155,38 @@ async function forgotPassword(req, res, next) {
     user.resetPasswordExpire = new Date(Date.now() + 15 * 60 * 1000);
     await user.save({ validateBeforeSave: false });
 
+    const clientBase = (req.headers.origin || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+    const resetUrl = `${clientBase}/forgot-password?token=${rawToken}`;
+
+    let mailResult;
+    try {
+      mailResult = await sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.fullName,
+        resetToken: rawToken,
+        resetUrl,
+      });
+    } catch (mailErr) {
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpire = undefined;
+      await user.save({ validateBeforeSave: false });
+      return res.status(502).json({
+        message: 'Failed to send password reset email. Please check your SMTP configuration.',
+      });
+    }
+
     const responsePayload = {
-      message: 'Password reset token generated. It expires in 15 minutes.',
+      message:
+        mailResult.mode === 'smtp'
+          ? `Password reset token sent to ${user.email}. Please check your inbox.`
+          : mailResult.mode === 'ethereal'
+            ? `Test reset email sent for ${user.email}. Check the Ethereal preview or token below.`
+            : 'Password reset token generated. It expires in 15 minutes.',
+      deliveryMode: mailResult.mode,
+      ...(mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {}),
     };
 
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.NODE_ENV !== 'production' && mailResult.mode !== 'smtp') {
       responsePayload.resetToken = rawToken;
     }
 

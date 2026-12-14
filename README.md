@@ -73,3 +73,9 @@ When starting with an empty database, SocialConnect seeds sample creators, stori
 
 - **Email**: `maya@socialconnect.dev`
 - **Password**: `password123`
+
+## Password Reset Emails (Optional SMTP)
+
+When clicking **Forgot password?**, SocialConnect sends an email containing the 15-minute reset token and a direct reset link:
+- **Real Inbox (Gmail / Custom SMTP)**: Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` in `backend/.env`.
+- **Zero-Config Local Dev**: If `SMTP_HOST` is left blank, SocialConnect automatically uses an Ethereal SMTP test inbox and displays an **Open sent email preview** link alongside the dev token.

@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { KeyRound, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { KeyRound, ArrowLeft, CheckCircle2, Mail, ExternalLink } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -9,15 +9,25 @@ export default function ForgotPasswordPage() {
   const { setSession } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [step, setStep] = useState(1);
+  const urlToken = searchParams.get('token') || '';
+
+  const [step, setStep] = useState(urlToken ? 2 : 1);
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState('');
-  const [devTokenHint, setDevTokenHint] = useState('');
+  const [token, setToken] = useState(urlToken);
+  const [deliveryInfo, setDeliveryInfo] = useState(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (urlToken) {
+      setToken(urlToken);
+      setStep(2);
+    }
+  }, [urlToken]);
 
   const handleRequestReset = async (e) => {
     e.preventDefault();
@@ -34,11 +44,18 @@ export default function ForgotPasswordPage() {
     setSubmitting(true);
     try {
       const { data } = await api.post('/auth/forgot-password', { email: trimmedEmail });
+      setDeliveryInfo({
+        mode: data.deliveryMode || 'dev-fallback',
+        message: data.message,
+        previewUrl: data.previewUrl || '',
+        resetToken: data.resetToken || '',
+      });
       if (data.resetToken) {
-        setDevTokenHint(data.resetToken);
         setToken(data.resetToken);
+      } else {
+        setToken('');
       }
-      showToast('Reset token issued!', 'success');
+      showToast(data.message || 'Reset email sent!', 'success');
       setStep(2);
     } catch (err) {
       setError(err.message);
@@ -81,7 +98,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 20 }}>
-      <div className="card animate-in" style={{ width: '100%', maxWidth: 440, padding: 30 }}>
+      <div className="card animate-in" style={{ width: '100%', maxWidth: 450, padding: 30 }}>
         <Link
           to="/login"
           style={{
@@ -106,8 +123,8 @@ export default function ForgotPasswordPage() {
             </h1>
             <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               {step === 1
-                ? 'Generate a secure 15-minute reset token.'
-                : 'Enter your reset token and choose a new password.'}
+                ? 'Enter your email and we will send a 15-minute reset token.'
+                : 'Check your email for the reset token and choose a new password.'}
             </p>
           </div>
         </div>
@@ -128,7 +145,11 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 1 ? (
-          <form onSubmit={handleRequestReset} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form
+            onSubmit={handleRequestReset}
+            noValidate
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
             <div>
               <label className="input-label" htmlFor="reset-email">
                 Email Address
@@ -143,12 +164,13 @@ export default function ForgotPasswordPage() {
               />
             </div>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Generating token...' : 'Send Reset Token'}
+              <Mail size={16} />
+              <span>{submitting ? 'Sending reset email...' : 'Send Reset Token to Email'}</span>
             </button>
           </form>
         ) : (
           <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-            {devTokenHint && (
+            {deliveryInfo && (
               <div
                 style={{
                   padding: '10px 12px',
@@ -157,16 +179,38 @@ export default function ForgotPasswordPage() {
                   fontSize: '0.82rem',
                   color: 'var(--text-primary)',
                   display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
+                  flexDirection: 'column',
+                  gap: 6,
                 }}
               >
-                <CheckCircle2 size={16} color="var(--success)" />
-                <span style={{ wordBreak: 'break-all' }}>
-                  Dev reset token pre-filled: <strong>{devTokenHint}</strong>
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={16} color="var(--success)" style={{ flexShrink: 0 }} />
+                  <span>{deliveryInfo.message}</span>
+                </div>
+                {deliveryInfo.previewUrl && (
+                  <a
+                    href={deliveryInfo.previewUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      color: 'var(--accent)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <ExternalLink size={14} /> Open sent email preview (Ethereal)
+                  </a>
+                )}
+                {deliveryInfo.resetToken && (
+                  <div style={{ wordBreak: 'break-all', color: 'var(--text-secondary)' }}>
+                    Dev token pre-filled: <strong>{deliveryInfo.resetToken}</strong>
+                  </div>
+                )}
               </div>
             )}
+
             <div>
               <label className="input-label" htmlFor="reset-token">
                 Reset Token
@@ -175,6 +219,7 @@ export default function ForgotPasswordPage() {
                 id="reset-token"
                 type="text"
                 className="input-field"
+                placeholder="Paste the token from your email"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
               />
@@ -206,6 +251,16 @@ export default function ForgotPasswordPage() {
             </div>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Updating password...' : 'Reset Password'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setError('');
+                setStep(1);
+              }}
+            >
+              Use a different email / Resend
             </button>
           </form>
         )}
