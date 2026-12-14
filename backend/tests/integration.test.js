@@ -4,12 +4,10 @@ const path = require('node:path');
 
 process.env.NODE_ENV = 'test';
 process.env.USE_IN_MEMORY_DB = 'true';
-process.env.SEED_ON_BOOT = 'true';
 process.env.JWT_SECRET = 'test_jwt_secret';
 
 const { server } = require('../server');
 const { connectDB, disconnectDB } = require('../config/db');
-const { seedIfEmpty } = require('../config/seed');
 
 let baseUrl = '';
 let mayaToken = '';
@@ -21,7 +19,6 @@ let conversationId = '';
 
 test.before(async () => {
   await connectDB();
-  await seedIfEmpty();
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
@@ -51,27 +48,51 @@ async function apiReq(endpoint, { method = 'GET', token = '', body = null } = {}
   return { status: res.status, data };
 }
 
-test('Health check and seeded user login', async () => {
+test('Health check and registered user signup/login (no demo accounts)', async () => {
   const health = await apiReq('/health');
   assert.equal(health.status, 200);
   assert.equal(health.data.status, 'ok');
 
-  const mayaLogin = await apiReq('/auth/login', {
+  // Verify no demo accounts are pre-seeded
+  const demoAttempt = await apiReq('/auth/login', {
     method: 'POST',
     body: { identifier: 'maya@socialconnect.dev', password: 'password123' },
   });
-  assert.equal(mayaLogin.status, 200);
-  assert.ok(mayaLogin.data.token);
-  mayaToken = mayaLogin.data.token;
-  mayaId = mayaLogin.data.user._id;
+  assert.equal(demoAttempt.status, 401);
 
-  const arjunLogin = await apiReq('/auth/login', {
+  const reg1 = await apiReq('/auth/register', {
     method: 'POST',
-    body: { identifier: 'arjun.codes', password: 'password123' },
+    body: {
+      fullName: 'Alice Carter',
+      username: 'alice.carter',
+      email: 'alice@example.com',
+      password: 'password123',
+      confirmPassword: 'password123',
+    },
   });
-  assert.equal(arjunLogin.status, 200);
-  arjunToken = arjunLogin.data.token;
-  arjunId = arjunLogin.data.user._id;
+  assert.equal(reg1.status, 200);
+  mayaToken = reg1.data.token;
+  mayaId = reg1.data.user._id;
+
+  const reg2 = await apiReq('/auth/register', {
+    method: 'POST',
+    body: {
+      fullName: 'Bob Singh',
+      username: 'bob.singh',
+      email: 'bob@example.com',
+      password: 'password123',
+      confirmPassword: 'password123',
+    },
+  });
+  assert.equal(reg2.status, 200);
+
+  const bobLogin = await apiReq('/auth/login', {
+    method: 'POST',
+    body: { identifier: 'bob.singh', password: 'password123' },
+  });
+  assert.equal(bobLogin.status, 200);
+  arjunToken = bobLogin.data.token;
+  arjunId = bobLogin.data.user._id;
 });
 
 test('Registration, duplicate guard, and forgot/reset password flow', async () => {
@@ -189,9 +210,16 @@ test('Post CRUD, likes, comments, share, and bookmark persistence', async () => 
 });
 
 test('User profile, follow/unfollow, messaging, and notifications', async () => {
-  const profile = await apiReq('/users/arjun.codes', { token: mayaToken });
+  const profile = await apiReq('/users/bob.singh', { token: mayaToken });
   assert.equal(profile.status, 200);
-  assert.equal(profile.data.user.username, 'arjun.codes');
+  assert.equal(profile.data.user.username, 'bob.singh');
+
+  const follow = await apiReq(`/users/${arjunId}/follow`, {
+    method: 'POST',
+    token: mayaToken,
+  });
+  assert.equal(follow.status, 200);
+  assert.equal(follow.data.isFollowing, true);
 
   const unfollow = await apiReq(`/users/${arjunId}/follow`, {
     method: 'POST',
@@ -206,6 +234,13 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
   });
   assert.equal(followBack.status, 200);
   assert.equal(followBack.data.isFollowing, true);
+
+  const createdConvo = await apiReq('/messages/conversations', {
+    method: 'POST',
+    token: mayaToken,
+    body: { recipientId: arjunId },
+  });
+  assert.equal(createdConvo.status, 200);
 
   const convos = await apiReq('/messages/conversations', { token: mayaToken });
   assert.equal(convos.status, 200);
@@ -224,23 +259,18 @@ test('User profile, follow/unfollow, messaging, and notifications', async () => 
   assert.equal(msgs.status, 200);
   assert.ok(msgs.data.messages.some((m) => m.text === 'Integration test message'));
 
-  const notifs = await apiReq('/notifications', { token: mayaToken });
+  const notifs = await apiReq('/notifications', { token: arjunToken });
   assert.equal(notifs.status, 200);
   assert.ok(notifs.data.notifications.length >= 1);
 
   const readAll = await apiReq('/notifications/read-all', {
     method: 'PATCH',
-    token: mayaToken,
+    token: arjunToken,
   });
   assert.equal(readAll.status, 200);
 });
 
 test('24h Stories, Interactive Polls, Emoji Reactions, and Live Mood status', async () => {
-  // Stories
-  const storiesRes = await apiReq('/stories', { token: mayaToken });
-  assert.equal(storiesRes.status, 200);
-  assert.ok(storiesRes.data.groups.length >= 1);
-
   const createStory = await apiReq('/stories', {
     method: 'POST',
     token: mayaToken,
@@ -248,6 +278,10 @@ test('24h Stories, Interactive Polls, Emoji Reactions, and Live Mood status', as
   });
   assert.equal(createStory.status, 200);
   const storyId = createStory.data.story._id;
+
+  const storiesRes = await apiReq('/stories', { token: mayaToken });
+  assert.equal(storiesRes.status, 200);
+  assert.ok(storiesRes.data.groups.length >= 1);
 
   const viewStory = await apiReq(`/stories/${storyId}/view`, {
     method: 'POST',

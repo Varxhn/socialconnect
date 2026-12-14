@@ -67,12 +67,9 @@ npm test
 npm run build
 ```
 
-## Demo Credentials
+## Accounts
 
-When starting with an empty database, SocialConnect seeds sample creators, stories, polls, and posts automatically (`SEED_ON_BOOT=true`):
-
-- **Email**: `maya@socialconnect.dev`
-- **Password**: `password123`
+SocialConnect uses real registered user accounts only. Create an account on `/register` and sign in on `/login`.
 
 ## Password Reset Emails (6-Digit Code via Gmail / SMTP)
 

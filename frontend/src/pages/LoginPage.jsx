@@ -37,20 +37,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleDemoLogin = async () => {
-    setError('');
-    setSubmitting(true);
-    try {
-      const user = await login('maya@socialconnect.dev', 'password123');
-      showToast(`Signed in as ${user.fullName}`, 'success');
-      navigate('/');
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div
       style={{
@@ -116,7 +102,7 @@ export default function LoginPage() {
               id="login-identifier"
               type="text"
               className="input-field"
-              placeholder="maya@socialconnect.dev or mayalin"
+              placeholder="you@example.com or username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               autoComplete="username"
@@ -169,16 +155,6 @@ export default function LoginPage() {
             <ArrowRight size={17} />
           </button>
         </form>
-
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={handleDemoLogin}
-          disabled={submitting}
-          style={{ width: '100%', marginTop: 12 }}
-        >
-          Try Demo Account (Maya Lin)
-        </button>
 
         <p
           style={{

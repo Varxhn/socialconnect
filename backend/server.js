@@ -8,7 +8,7 @@ require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const { connectDB } = require('./config/db');
 const { initSocket } = require('./config/socket');
-const { seedIfEmpty, ensureSeedAssets } = require('./config/seed');
+const { ensureSeedAssets } = require('./config/seed');
 const { isSmtpConfigured } = require('./config/mailer');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { noStore, publicCache, privateRevalidate } = require('./middleware/cacheHeaders');
@@ -77,9 +77,6 @@ async function ensureReady() {
   if (readyPromise) return readyPromise;
   readyPromise = (async () => {
     await connectDB();
-    if (process.env.SEED_ON_BOOT !== 'false') {
-      await seedIfEmpty();
-    }
   })().catch((err) => {
     readyPromise = null;
     throw err;
