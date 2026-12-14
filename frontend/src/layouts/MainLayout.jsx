@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -18,8 +18,15 @@ import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
 import Avatar from '../components/Avatar';
 import RightSidebar from '../components/RightSidebar';
-import PostModal from '../components/PostModal';
-import CommandPalette from '../components/CommandPalette';
+import {
+  prefetchRoute,
+  prefetchRouteChunk,
+  routeImporters,
+  scheduleIdlePrefetch,
+} from '../utils/prefetch';
+
+const PostModal = lazy(routeImporters.postModal);
+const CommandPalette = lazy(routeImporters.commandPalette);
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -31,6 +38,10 @@ export default function MainLayout() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [createdPostSignal, setCreatedPostSignal] = useState(null);
+
+  useEffect(() => {
+    return scheduleIdlePrefetch();
+  }, []);
 
   const isMessagesPage = location.pathname.startsWith('/messages');
   const unreadNotifs = socketCtx?.unreadNotifications || 0;
@@ -115,6 +126,8 @@ export default function MainLayout() {
                     key={item.to}
                     to={item.to}
                     end={item.end}
+                    onMouseEnter={() => prefetchRoute(item.to, user?.username)}
+                    onFocus={() => prefetchRoute(item.to, user?.username)}
                     className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   >
                     <Icon size={21} />
@@ -131,6 +144,8 @@ export default function MainLayout() {
               type="button"
               className="btn btn-primary"
               style={{ width: '100%', marginTop: 18, padding: '12px 16px' }}
+              onMouseEnter={() => prefetchRouteChunk('postModal')}
+              onFocus={() => prefetchRouteChunk('postModal')}
               onClick={() => setComposerOpen(true)}
             >
               <PlusSquare size={19} />
@@ -139,7 +154,12 @@ export default function MainLayout() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button type="button" className="nav-item" onClick={() => setPaletteOpen(true)}>
+            <button
+              type="button"
+              className="nav-item"
+              onMouseEnter={() => prefetchRouteChunk('commandPalette')}
+              onClick={() => setPaletteOpen(true)}
+            >
               <Search size={20} />
               <span className="nav-label">Quick Jump</span>
               <span
@@ -228,6 +248,7 @@ export default function MainLayout() {
               key={item.to}
               to={item.to}
               end={item.end}
+              onTouchStart={() => prefetchRoute(item.to, user?.username)}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               style={{ width: 'auto', padding: 10 }}
               aria-label={item.label}
@@ -243,20 +264,24 @@ export default function MainLayout() {
         })}
       </nav>
 
-      <PostModal
-        isOpen={composerOpen}
-        onClose={() => setComposerOpen(false)}
-        onSaved={(newPost) => setCreatedPostSignal({ post: newPost, ts: Date.now() })}
-      />
+      <Suspense fallback={null}>
+        {composerOpen && (
+          <PostModal
+            isOpen={composerOpen}
+            onClose={() => setComposerOpen(false)}
+            onSaved={(newPost) => setCreatedPostSignal({ post: newPost, ts: Date.now() })}
+          />
+        )}
 
-      <CommandPalette
-        isOpen={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onOpenComposer={(action) => {
-          if (action === '__OPEN_PALETTE__') setPaletteOpen(true);
-          else setComposerOpen(true);
-        }}
-      />
+        <CommandPalette
+          isOpen={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onOpenComposer={(action) => {
+            if (action === '__OPEN_PALETTE__') setPaletteOpen(true);
+            else setComposerOpen(true);
+          }}
+        />
+      </Suspense>
     </>
   );
 }

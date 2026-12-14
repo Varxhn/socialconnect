@@ -16,12 +16,13 @@ const {
   toggleSavePost,
 } = require('../controllers/postController');
 const { protect, optionalAuth } = require('../middleware/auth');
+const { publicCache } = require('../middleware/cacheHeaders');
 const upload = require('../middleware/upload');
 
 const router = express.Router();
 
 router.get('/', optionalAuth, getFeedPosts);
-router.get('/trending/tags', getTrendingTags);
+router.get('/trending/tags', publicCache(60, 300), getTrendingTags);
 router.get('/user/:identifier', optionalAuth, getUserPosts);
 router.get('/:id', optionalAuth, getPostById);
 

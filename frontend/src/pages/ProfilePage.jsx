@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   MapPin,
@@ -20,8 +20,10 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/Avatar';
 import PostCard from '../components/PostCard';
-import PostModal from '../components/PostModal';
 import SkeletonPost from '../components/SkeletonPost';
+import { routeImporters } from '../utils/prefetch';
+
+const PostModal = lazy(routeImporters.postModal);
 
 export default function ProfilePage() {
   const { username } = useParams();
@@ -687,16 +689,20 @@ export default function ProfilePage() {
         </div>
       )}
 
-      <PostModal
-        isOpen={Boolean(editingPost)}
-        postToEdit={editingPost}
-        onClose={() => setEditingPost(null)}
-        onSaved={(updatedPost) =>
-          setPosts((prev) =>
-            prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
-          )
-        }
-      />
+      <Suspense fallback={null}>
+        {editingPost && (
+          <PostModal
+            isOpen={Boolean(editingPost)}
+            postToEdit={editingPost}
+            onClose={() => setEditingPost(null)}
+            onSaved={(updatedPost) =>
+              setPosts((prev) =>
+                prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
+              )
+            }
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

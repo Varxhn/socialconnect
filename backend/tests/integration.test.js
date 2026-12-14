@@ -356,3 +356,53 @@ test('Input validation and server error resilience (no 500s on bad inputs)', asy
   });
   assert.equal(badWebsite.status, 400);
 });
+
+test('Cache-Control and ETag headers across static assets and API routes', async () => {
+  const rootUrl = baseUrl.replace(/\/api$/, '');
+
+  const assetRes = await fetch(`${rootUrl}/seed-assets/post-studio.svg`);
+  assert.equal(assetRes.status, 200);
+  assert.match(assetRes.headers.get('cache-control') || '', /public, max-age=2592000, immutable/i);
+  assert.ok(assetRes.headers.get('etag'));
+
+  const tagsRes = await fetch(`${baseUrl}/posts/trending/tags`);
+  assert.equal(tagsRes.status, 200);
+  assert.match(tagsRes.headers.get('cache-control') || '', /public, max-age=60, stale-while-revalidate=300/i);
+
+  const authMeRes = await fetch(`${baseUrl}/auth/me`, {
+    headers: { Authorization: `Bearer ${mayaToken}` },
+  });
+  assert.equal(authMeRes.status, 200);
+  assert.match(authMeRes.headers.get('cache-control') || '', /no-store/i);
+
+  const postsRes = await fetch(`${baseUrl}/posts?mode=all`, {
+    headers: { Authorization: `Bearer ${mayaToken}` },
+  });
+  assert.equal(postsRes.status, 200);
+  assert.match(postsRes.headers.get('cache-control') || '', /private, no-cache, must-revalidate/i);
+  const etag = postsRes.headers.get('etag');
+  assert.ok(etag);
+
+  const notModifiedStatus = await new Promise((resolve, reject) => {
+    const http = require('node:http');
+    const url = new URL(`${baseUrl}/posts?mode=all`);
+    http
+      .get(
+        {
+          hostname: url.hostname,
+          port: url.port,
+          path: `${url.pathname}${url.search}`,
+          headers: {
+            Authorization: `Bearer ${mayaToken}`,
+            'If-None-Match': etag,
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        }
+      )
+      .on('error', reject);
+  });
+  assert.equal(notModifiedStatus, 304);
+});

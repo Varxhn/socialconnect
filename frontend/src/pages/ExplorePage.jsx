@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Hash, UserPlus, Check, X } from 'lucide-react';
 import api from '../services/api';
@@ -6,8 +6,10 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/Avatar';
 import PostCard from '../components/PostCard';
-import PostModal from '../components/PostModal';
 import SkeletonPost from '../components/SkeletonPost';
+import { routeImporters } from '../utils/prefetch';
+
+const PostModal = lazy(routeImporters.postModal);
 
 export default function ExplorePage() {
   const { user, refreshUser } = useAuth();
@@ -238,16 +240,20 @@ export default function ExplorePage() {
         ))
       )}
 
-      <PostModal
-        isOpen={Boolean(editingPost)}
-        postToEdit={editingPost}
-        onClose={() => setEditingPost(null)}
-        onSaved={(updatedPost) =>
-          setPosts((prev) =>
-            prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
-          )
-        }
-      />
+      <Suspense fallback={null}>
+        {editingPost && (
+          <PostModal
+            isOpen={Boolean(editingPost)}
+            postToEdit={editingPost}
+            onClose={() => setEditingPost(null)}
+            onSaved={(updatedPost) =>
+              setPosts((prev) =>
+                prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
+              )
+            }
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

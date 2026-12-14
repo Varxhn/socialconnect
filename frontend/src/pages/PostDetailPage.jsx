@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
 import PostCard from '../components/PostCard';
-import PostModal from '../components/PostModal';
 import SkeletonPost from '../components/SkeletonPost';
+import { routeImporters } from '../utils/prefetch';
+
+const PostModal = lazy(routeImporters.postModal);
 
 export default function PostDetailPage() {
   const { id } = useParams();
@@ -64,12 +66,16 @@ export default function PostDetailPage() {
         />
       )}
 
-      <PostModal
-        isOpen={editing}
-        postToEdit={post}
-        onClose={() => setEditing(false)}
-        onSaved={(updated) => setPost(updated)}
-      />
+      <Suspense fallback={null}>
+        {editing && (
+          <PostModal
+            isOpen={editing}
+            postToEdit={post}
+            onClose={() => setEditing(false)}
+            onSaved={(updated) => setPost(updated)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

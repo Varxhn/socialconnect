@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ImagePlus, Sparkles, Compass, Users } from 'lucide-react';
 import api from '../services/api';
@@ -6,10 +6,12 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/Avatar';
 import PostCard from '../components/PostCard';
-import PostModal from '../components/PostModal';
 import SkeletonPost from '../components/SkeletonPost';
 import StoriesBar from '../components/StoriesBar';
 import MoodPicker from '../components/MoodPicker';
+import { routeImporters } from '../utils/prefetch';
+
+const PostModal = lazy(routeImporters.postModal);
 
 export default function HomePage() {
   const { user } = useAuth();
@@ -219,16 +221,20 @@ export default function HomePage() {
         </>
       )}
 
-      <PostModal
-        isOpen={Boolean(editingPost)}
-        postToEdit={editingPost}
-        onClose={() => setEditingPost(null)}
-        onSaved={(updatedPost) => {
-          setPosts((prev) =>
-            prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
-          );
-        }}
-      />
+      <Suspense fallback={null}>
+        {editingPost && (
+          <PostModal
+            isOpen={Boolean(editingPost)}
+            postToEdit={editingPost}
+            onClose={() => setEditingPost(null)}
+            onSaved={(updatedPost) => {
+              setPosts((prev) =>
+                prev.map((item) => (item._id === updatedPost._id ? updatedPost : item))
+              );
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

@@ -10,6 +10,7 @@ const { connectDB } = require('./config/db');
 const { initSocket } = require('./config/socket');
 const { seedIfEmpty, ensureSeedAssets } = require('./config/seed');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const { noStore, publicCache, privateRevalidate } = require('./middleware/cacheHeaders');
 
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
@@ -20,6 +21,7 @@ const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
 const server = http.createServer(app);
+app.set('etag', 'strong');
 
 const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
 const allowedOrigins = clientOrigin.split(',').map((o) => o.trim()).filter(Boolean);
@@ -63,19 +65,67 @@ const authLimiter = rateLimit({
 });
 
 ensureSeedAssets();
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/seed-assets', express.static(path.join(__dirname, 'seed-assets')));
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'uploads'), {
+    maxAge: '7d',
+    immutable: true,
+    etag: true,
+    lastModified: true,
+  })
+);
+app.use(
+  '/seed-assets',
+  express.static(path.join(__dirname, 'seed-assets'), {
+    maxAge: '30d',
+    immutable: true,
+    etag: true,
+    lastModified: true,
+  })
+);
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', publicCache(10, 30), (_req, res) => {
   res.json({ status: 'ok', service: 'SocialConnect API', timestamp: new Date().toISOString() });
 });
 
-app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/posts', postRoutes);
-app.use('/api/stories', storyRoutes);
-app.use('/api/messages', messageRoutes);
-app.use('/api/notifications', notificationRoutes);
+app.use('/api/auth', noStore, authLimiter, authRoutes);
+app.use('/api/users', privateRevalidate, userRoutes);
+app.use('/api/posts', privateRevalidate, postRoutes);
+app.use('/api/stories', privateRevalidate, storyRoutes);
+app.use('/api/messages', noStore, messageRoutes);
+app.use('/api/notifications', noStore, notificationRoutes);
+
+const frontendDist = path.join(__dirname, '..', 'frontend', 'dist');
+if (
+  (process.env.NODE_ENV === 'production' || process.env.SERVE_STATIC === 'true') &&
+  require('fs').existsSync(frontendDist)
+) {
+  app.use(
+    '/assets',
+    express.static(path.join(frontendDist, 'assets'), {
+      maxAge: '365d',
+      immutable: true,
+      etag: true,
+    })
+  );
+  app.use(
+    express.static(frontendDist, {
+      etag: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/seed-assets/')) {
+      return next();
+    }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);
